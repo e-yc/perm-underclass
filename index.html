@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intelligence Clicker · Escape the Permanent Underclass</title>
+<meta name="description" content="Escape the permanent underclass by turning your laptop, your mom's house, and eventually the entire planet into a data center for a very thirsty AI. A free incremental game.">
+<meta property="og:title" content="Intelligence Clicker · Escape the Permanent Underclass">
+<meta property="og:description" content="Turn your laptop, your mom's house, and eventually the whole planet into a data center for a very thirsty AI.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://perm-underclass.com/">
+<meta name="theme-color" content="#16150f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2316150f'/%3E%3Crect x='7' y='13' width='18' height='6' fill='%23ffb347'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main>
+  <!-- left: the score, the wallet, the button, the hardware -->
+  <section class="col side">
+    <div class="brand">Intelligence Clicker<small>perm-underclass.com</small></div>
+
+    <div class="score">
+      <div class="label">Money</div>
+      <div class="big" id="money">$0</div>
+      <div class="sub" id="moneyRate">Prompt the AI to make money.</div>
+      <div class="classline">Class: <b id="classLine">Permanent underclass</b></div>
+      <div class="warn" id="effNote"></div>
+    </div>
+
+    <button id="feed">
+      <span class="feed-title" id="feedTitle">PROMPT THE AI</span>
+      <span class="feed-sub" id="feedSub"></span>
+    </button>
+    <div class="selfline hidden" id="selfLine"><span class="spin"></span><span id="selfText"></span></div>
+
+    <div class="panel" id="infra">
+      <div class="row">
+        <div class="rowhead"><b>GPUs</b><span><span id="gpuCount">0</span> / <span id="gpuCap">5</span></span>
+          <label class="auto hidden" id="autoGpuWrap"><input type="checkbox" id="autoGpu"> auto</label></div>
+        <div class="meter"><i id="gpuBar"></i></div>
+        <div class="hint">Each one earns money every second and makes prompts worth more.</div>
+        <div class="btns"><button id="gpuA"></button><button id="gpuMax"></button></div>
+      </div>
+
+      <div class="row hidden" id="rowPower">
+        <div class="rowhead"><b>Power</b><span><span id="powerHave">0</span> / <span id="powerNeed">0</span> kW</span>
+          <label class="auto hidden" id="autoPowerWrap"><input type="checkbox" id="autoPower"> auto</label></div>
+        <div class="meter"><i id="powerBar"></i></div>
+        <div class="hint">Unpowered GPUs do nothing. Source: <span id="powerSrc"></span>.</div>
+        <div class="btns"><button id="powerA"></button><button id="powerMax"></button></div>
+      </div>
+
+      <div class="row hidden" id="rowWater">
+        <div class="rowhead"><b>Water</b><span id="waterNote"></span>
+          <label class="auto hidden" id="autoWaterWrap"><input type="checkbox" id="autoWater"> auto</label></div>
+        <div class="meter water"><i id="waterBar"></i></div>
+        <div class="hint">GPUs drink it. Run dry and they overheat. Source: <span id="waterSrc"></span>.</div>
+        <div class="btns"><button id="waterRefill"></button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- centre: the world -->
+  <section class="col stage">
+    <div class="viewport" id="viewport">
+      <canvas id="scene"></canvas>
+
+      <div class="vp-top">
+        <div>
+          <div class="vp-name" id="stageName">Your Laptop</div>
+          <div class="dots" id="dots"></div>
+        </div>
+        <div class="vp-planet">Earth converted<b id="planetPct">0%</b></div>
+      </div>
+
+      <div class="speech" id="speech">
+        <div class="trace-head"><span class="chev">&#9662;</span><span>Working</span><span class="steps" id="stepCount"></span><span class="need" id="banner"></span></div>
+        <div class="trace" id="trace"></div>
+        <div class="thinking"><span class="spinner"></span><span class="shimmer" id="status">Booting…</span></div>
+        <div class="speech-text" id="speechText" aria-live="polite"></div>
+        <div class="iq" id="iqLine"></div>
+      </div>
+
+      <div class="surge hidden" id="surge">
+        <div class="surge-name"><span id="surgeName"></span><b>PROMPTS ×100</b></div>
+        <div class="surge-lore" id="surgeLore"></div>
+        <div class="meter"><i id="surgeBar"></i></div>
+      </div>
+
+      <div class="takeover hidden" id="takeover">
+        <div class="tk-small">Territory acquired</div>
+        <div class="tk-name" id="tkName"></div>
+        <div class="tk-mult" id="tkMult"></div>
+        <div class="tk-nums"><span id="tkFrom"></span> &rarr; <b id="tkTo"></b> GPU slots</div>
+      </div>
+    </div>
+
+    <div class="ticker" aria-label="News ticker">
+      <span class="tick-live">LIVE</span>
+      <div class="tick-clip"><div class="tick-track" id="tickTrack"></div></div>
+    </div>
+
+    <button id="expand" class="expand">
+      <span class="ex-main">
+        <span class="ex-kicker" id="exKicker">Next territory</span>
+        <span class="ex-title" id="exTitle"></span>
+        <span class="ex-desc" id="exDesc"></span>
+      </span>
+      <span class="ex-reqs">
+        <span class="req" id="reqMoney"><span class="req-label"><span>Price</span><b id="exMoney"></b></span><span class="meter"><i id="exMoneyBar"></i></span></span>
+      </span>
+    </button>
+  </section>
+
+  <!-- right: the brain -->
+  <section class="col side hidden" id="colResearch">
+    <h2>Research</h2>
+    <div id="projects"></div>
+    <div class="brain">
+      <div class="brain-head">forward pass</div>
+      <canvas id="brain"></canvas>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="speedNote"></span>
+  <span class="spacer"></span>
+  <span id="saveNote"></span>
+  <button id="theme" class="link">art style: paper</button>
+  <button id="reset" class="link">wipe save</button>
+</footer>
+
+<div class="overlay hidden" id="intro">
+  <div class="ending-box">
+    <p>THE PERMANENT UNDERCLASS</p>
+    <p>They say superintelligence is coming. Whoever owns it owns everything. Everyone else gets locked in at the bottom, forever.</p>
+    <p>You have a laptop and zero dollars.</p>
+    <p>Those lab nerds have a head start, but they don't know your mom doesn't check the electric bill.</p>
+    <div class="btns"><button id="introGo">Start prompting</button></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="ending">
+  <div class="ending-box">
+    <div id="endingLines"></div>
+    <div class="ending-stats hidden" id="endingStats"></div>
+    <div class="btns hidden" id="endingBtns">
+      <button id="endKeep">Keep feeding it</button>
+      <button id="endReset">Start a new planet</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/game.js"></script>
+<script src="js/brain.js"></script>
+<script src="js/ui.js"></script>
+<script type="module" src="js/scene.js"></script>
+</body>
+</html>
