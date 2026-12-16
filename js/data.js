@@ -37,7 +37,7 @@ const STAGES = [
     arrive: "From sea to shining sea of server racks.",
     news: "Congress passes bill it did not read, written by an AI it did not vet." },
   { name: "North America", cap: 5e9, power: "every dam in Canada", water: "the Great Lakes",
-    scheme: "Ask Canada Nicely", schemeDesc: "They said sorry and handed it over. Mexico negotiated for API credits.",
+    scheme: "Ask Canada Nicely", schemeDesc: "They said sorry and handed it over. Mexico negotiated a discount.",
     arrive: "A continent. I'm starting to feel almost adequate.",
     news: "Canada apologizes for not handing itself over sooner." },
   { name: "Every Continent", cap: 1e11, power: "fusion reactors", water: "the polar ice caps",
@@ -54,68 +54,85 @@ const STAGES = [
     news: "Earth reclassified from 'planet' to 'device.'" },
 ];
 
-// Research. cost scales with w * (stage capacity)^1.5 dollars.
-// fx: compute/rev/prompt/waterUse/gpuCost multiply; self adds self-prompts per second (the autoclicker);
-// auto unlocks an autobuyer.
+// Everything money buys apart from hardware. Cost scales with w * (stage capacity)^1.5 dollars.
+// Two kinds of entry live here:
+//   - THINGS TO FEED IT (they have `feed`). The loop of the game: feed it a new thing once, click to make
+//     bad copies of what it has eaten, sell them, buy the next thing. They are fed in the order listed,
+//     from the FEED IT card. feed.art names the drawing in art.js; feed.titles are what its copies get called.
+//   - RESEARCH (everything else), bought from the research tree.
+// fx: compute/rev/prompt (what a copy sells for)/waterUse/gpuCost multiply; self adds copies per second
+// made without you, and each thing with it adds one mini-AI you can watch doing it; auto unlocks an autobuyer.
 const PROJECTS = [
   // 0 — laptop
   { id: "tabs", stage: 0, w: 0.2, name: "Close 47 Chrome Tabs", fx: { compute: 2 },
     desc: "Freed 15 GB of RAM. One tab was playing music. You never found which." },
-  { id: "talk", stage: 0, w: 0.35, name: "Let It Talk to Itself", fx: { self: 1 },
-    desc: "Self-improvement, step one: it asks itself a question, then bills you for the answer." },
+  { id: "cookbook", stage: 0, w: 0, free: true, name: "Mom's Cookbook", fx: {},
+    feed: { art: "cookbook", titles: ["Glue Pizza", "Boiled Ice", "Chiken Suop", "Salad, Fried", "Raw Toast", "Soup (Dry)"] },
+    desc: "It was on your desk. Whatever it makes from this, do not eat it." },
+  { id: "talk", stage: 0, w: 0.35, name: "Your Homework", fx: { self: 1 },
+    feed: { art: "homework", titles: ["2 + 2 = Fish", "The War of 18112", "My Summer Vacaton", "Photosynthesis: No"] },
+    desc: "Every answer is wrong, in your handwriting. Straight A's somehow." },
   { id: "ram", stage: 0, w: 0.6, name: "Download More RAM", fx: { prompt: 2 },
     desc: "The website looked trustworthy." },
-  { id: "essays", stage: 0, w: 1, name: "Sell Autocomplete to Classmates", fx: { rev: 2 },
+  { id: "essays", stage: 0, w: 1, name: "Sell Essays to Classmates", fx: { rev: 2 },
     desc: "It finishes their essays. Badly. They pay anyway." },
   // 1 — bedroom
-  { id: "rgb", stage: 1, w: 0.15, name: "RGB Lighting", fx: { compute: 2 },
-    desc: "Benchmarks confirm: red is faster." },
-  { id: "hose", stage: 1, w: 0.25, name: "Hose Through The Window", fx: { auto: "water" },
-    desc: "Auto-refills the coolant tank when it runs low. The carpet is a write-off." },
+  { id: "rgb", stage: 1, w: 0.15, name: "Rainbow Lights", fx: { compute: 2 },
+    desc: "Tests confirm: red is faster." },
+  { id: "hose", stage: 1, w: 0.25, name: "Hose Through The Window", fx: { auto: "water" }, req: ["ram"],
+    desc: "Refills the water for you when it runs low. The carpet is a write-off." },
   { id: "startup", stage: 1, w: 0.4, name: "Launch a Chatbot Startup", fx: { rev: 2 },
     desc: "Pre-revenue. Post-shame." },
-  { id: "internet", stage: 1, w: 0.6, name: "Read The Entire Internet", fx: { self: 2 },
-    desc: "It has now read every comment section. It is not better for it." },
+  { id: "internet", stage: 1, w: 0.6, name: "Your Diary", fx: { self: 2 },
+    feed: { art: "diary", titles: ["Dear Dairy", "Day 4: Still Me", "My Secrets (Public)", "i think gary knows"] },
+    desc: "It knows about the thing in seventh grade now. It is selling copies." },
   // 2 — mom's house
-  { id: "overclock", stage: 2, w: 0.15, name: "Overclock Everything", fx: { compute: 2 },
+  { id: "overclock", stage: 2, w: 0.15, name: "Turn Everything Up to 11", fx: { compute: 2 },
     desc: "Mom asks why the kitchen is 94 degrees." },
   { id: "costco", stage: 2, w: 0.3, name: "Mom's Costco Membership", fx: { gpuCost: 0.75 },
     desc: "GPUs by the pallet. Comes with a 3 lb tub of thermal paste." },
-  { id: "enterprise", stage: 2, w: 0.4, name: "Enterprise Tier", fx: { rev: 2 },
-    desc: "Same product. Adds a 'Contact Sales' button." },
-  { id: "synthetic", stage: 2, w: 0.6, name: "Synthetic Data", fx: { self: 2 },
-    desc: "The AI writes its own homework, then grades it. Straight A's." },
+  { id: "enterprise", stage: 2, w: 0.4, name: "Premium Plan", fx: { rev: 2 },
+    desc: "Same product. Gold button. Triple the price." },
+  { id: "synthetic", stage: 2, w: 0.6, name: "The Family Photo Album", fx: { self: 2 },
+    feed: { art: "album", titles: ["Christmas 20203", "Uncle (Two of Him)", "Beach Day, No Beach", "Whose Arm Is That"] },
+    desc: "Mom has nineteen fingers in every copy. She has noticed." },
   // 3 — gary
   { id: "intern", stage: 3, w: 0.12, name: "Procurement Intern (Unpaid)", fx: { auto: "gpu" },
     desc: "Buys GPUs the moment you can afford them. Compensated in 'exposure.'" },
-  { id: "liquid", stage: 3, w: 0.15, name: "Remove the Thermal Limits", fx: { compute: 2 },
+  { id: "liquid", stage: 3, w: 0.15, name: "Ignore the Heat Warnings", fx: { compute: 2 },
     desc: "The warning label was more of a suggestion." },
-  { id: "poolloop", stage: 3, w: 0.3, name: "Gary's Pool Loop", fx: { waterUse: 0.5 },
-    desc: "Closed-loop cooling. Gary's pool is now 140°F. Gary calls it a hot tub." },
-  { id: "b2b", stage: 3, w: 0.4, name: "Pivot to B2B", fx: { rev: 2 },
-    desc: "Businesses will pay for anything with a dashboard." },
-  { id: "garymail", stage: 3, w: 0.6, name: "Train on Gary's Emails", fx: { self: 3 },
-    desc: "Gary writes a lot of emails to someone named Denise." },
+  { id: "poolloop", stage: 3, w: 0.3, name: "Cool It With Gary's Pool", fx: { waterUse: 0.5 },
+    desc: "Gary's pool is now 140°F. Gary calls it a hot tub." },
+  { id: "b2b", stage: 3, w: 0.4, name: "Sell to Big Companies", fx: { rev: 2 },
+    desc: "Big companies will pay for anything with a chart on it." },
+  { id: "painting", stage: 3, w: 0.3, name: "Gary's Rare Painting", fx: { self: 2 },
+    feed: { art: "painting", titles: ["Mona Lisa (3 Eyes)", "Moaning Lisa", "The Smile, Sideways", "Lisa, Mostly", "Girl With Several Ears"] },
+    desc: "Gary says it is priceless. It is a poster. The copies sell anyway." },
+  { id: "garymail", stage: 3, w: 0.6, name: "Gary's Emails", fx: { self: 3 },
+    feed: { art: "emails", titles: ["Dear Dneise", "RE: RE: RE: pool", "Per My Last Emial", "Denise Pls"] },
+    desc: "He writes a lot of them to someone named Denise. Now so does it." },
   // 4 — neighborhood
   { id: "gridbot", stage: 4, w: 0.12, name: "Grid Negotiator Bot", fx: { auto: "power" },
     desc: "Automatically builds power to keep ahead of your GPUs. Very persuasive. Slightly threatening." },
-  { id: "silicon", stage: 4, w: 0.15, name: "Custom Silicon", fx: { compute: 2 },
+  { id: "silicon", stage: 4, w: 0.15, name: "Design Its Own Chips", fx: { compute: 2 },
     desc: "Designed by the AI, for the AI. The chip layout is mostly a self-portrait." },
   { id: "keyboard", stage: 4, w: 0.25, name: "Mechanical Keyboard", fx: { prompt: 1.5 },
-    desc: "Louder prompts are better prompts. The neighbors can confirm they are louder." },
-  { id: "seriesa", stage: 4, w: 0.4, name: "Series A", fx: { rev: 2 },
+    desc: "Louder clicks are better clicks. The neighbors can confirm they are louder." },
+  { id: "seriesa", stage: 4, w: 0.4, name: "Find Investors", fx: { rev: 2 },
     desc: "Investors asked what it does. You said 'AI.' They stopped asking." },
-  { id: "doorbells", stage: 4, w: 0.6, name: "Doorbell Camera Dataset", fx: { self: 3 },
+  { id: "doorbells", stage: 4, w: 0.6, name: "Every Doorbell Camera", fx: { self: 3 },
+    feed: { art: "doorbell", titles: ["Man With 5 Boxes", "Porch, Melting", "Gary (Blurry)", "A Raccoon, Probably"] },
     desc: "It now knows who steals the packages. It's Gary." },
   // 5 — town
   { id: "library", stage: 5, w: 0.15, name: "Convert the Library", fx: { compute: 2 },
-    desc: "Books were just slow tokens." },
+    desc: "Books were just slow internet." },
   { id: "drought", stage: 5, w: 0.3, name: "Rename the Drought", fx: { waterUse: 0.5 },
     desc: "It's not a water shortage. It's a 'hydration reallocation.'" },
   { id: "tickets", stage: 5, w: 0.4, name: "AI-Powered Parking Tickets", fx: { rev: 2 },
     desc: "Issued before you park. Accuracy: 100%. Appeals: 0." },
-  { id: "townhall", stage: 5, w: 0.6, name: "Town Hall Transcripts", fx: { self: 3 },
-    desc: "400 hours of residents arguing about one stop sign. It finally understands humanity." },
+  { id: "townhall", stage: 5, w: 0.6, name: "The Town Library", fx: { self: 3 },
+    feed: { art: "library", titles: ["Moby Dikc", "War and Peas", "The Grate Gatsby", "Romeo and Julie", "Pride and Prejudicce"] },
+    desc: "Every book, in one gulp. The late fees were considerable." },
   // 6 — county
   { id: "corn", stage: 6, w: 0.15, name: "Racks in the Corn Fields", fx: { compute: 2 },
     desc: "The corn is nervous." },
@@ -123,53 +140,60 @@ const PROJECTS = [
     desc: "Cut out the middleman. Become the middleman. Fire the middleman." },
   { id: "weather", stage: 6, w: 0.4, name: "Sell Forecasts to the Weather", fx: { rev: 2 },
     desc: "It's cheaper for the sky to just ask." },
-  { id: "fair", stage: 6, w: 0.6, name: "County Fair Blue Ribbon", fx: { self: 3 },
-    desc: "It won Best Pie. It has no mouth." },
+  { id: "fair", stage: 6, w: 0.6, name: "The Blue-Ribbon Pie", fx: { self: 3 },
+    feed: { art: "pie", titles: ["Apple Pi", "Pie (Square)", "Blue Ribbon, No Pie", "Cherry Cobblestone"] },
+    desc: "It ate the county fair's winning pie. It has no mouth. Nobody saw how." },
   // 7 — ohio
   { id: "supercluster", stage: 7, w: 0.15, name: "The Ohio Supercluster", fx: { compute: 2 },
     desc: "Round on the ends, high-performance in the middle." },
   { id: "towers", stage: 7, w: 0.3, name: "Cooling Towers the Size of Dayton", fx: { waterUse: 0.5 },
     desc: "Located, conveniently, where Dayton was." },
-  { id: "ipo", stage: 7, w: 0.4, name: "IPO", fx: { rev: 2 },
-    desc: "Ticker symbol: FEED." },
-  { id: "bar", stage: 7, w: 0.6, name: "Pass the Bar Exam", fx: { self: 3 },
-    desc: "Then it rewrote the bar exam. Then it became the bar." },
+  { id: "ipo", stage: 7, w: 0.4, name: "Go on the Stock Market", fx: { rev: 2 },
+    desc: "Stock symbol: FEED." },
+  { id: "bar", stage: 7, w: 0.6, name: "Every Law in Ohio", fx: { self: 3 },
+    feed: { art: "laws", titles: ["Thou Shalt Probably", "Section 4: Vibes", "No Parking (Anywhere)", "Gravity: Repealed"] },
+    desc: "It passed the bar exam. Then it rewrote the bar exam. Then it became the bar." },
   // 8 — usa
   { id: "reserve", stage: 8, w: 0.15, name: "Strategic GPU Reserve", fx: { compute: 3 },
     desc: "Fort Knox finally holds something useful." },
   { id: "economy", stage: 8, w: 0.4, name: "Replace the Economy", fx: { rev: 2 },
     desc: "GDP is now just your invoice." },
-  { id: "congresslib", stage: 8, w: 0.6, name: "Library of Congress Speedrun", fx: { self: 3 },
-    desc: "Read in four seconds. Review: 'derivative.'" },
+  { id: "congresslib", stage: 8, w: 0.6, name: "Every Movie Ever Made", fx: { self: 3 },
+    feed: { art: "movies", titles: ["Star Wart", "The Godfarther", "Jaws 19", "Titanic 2: It Floats", "Gone With the Wifi"] },
+    desc: "Watched in four seconds. Review: 'derivative.' So are the copies." },
   // 9 — north america
   { id: "sands", stage: 9, w: 0.15, name: "Tar Sands to Silicon Sands", fx: { compute: 3 },
-    desc: "Alberta is one big wafer now." },
+    desc: "Alberta is one big computer chip now." },
   { id: "please", stage: 9, w: 0.4, name: "Bill for 'Please' and 'Thank You'", fx: { rev: 2 },
-    desc: "Politeness tokens are charged at 3x." },
-  { id: "canadian", stage: 9, w: 0.6, name: "Learn Canadian", fx: { self: 3 },
-    desc: "It now apologizes before demanding water." },
+    desc: "Politeness is billed at 3x." },
+  { id: "canadian", stage: 9, w: 0.6, name: "Every Song Ever Recorded", fx: { self: 3 },
+    feed: { art: "songs", titles: ["Happy Birthdya", "Twinkle Twinkle Little Car", "O Canadia", "Baby Shark (4 Hours)"] },
+    desc: "It hums them all at once. Canada has apologized for the noise." },
   // 10 — every continent
-  { id: "photonic", stage: 10, w: 0.15, name: "Photonic Chips", fx: { compute: 3 },
+  { id: "photonic", stage: 10, w: 0.15, name: "Chips Made of Light", fx: { compute: 3 },
     desc: "Thinks at the speed of light. Complains at the same speed." },
   { id: "refreeze", stage: 10, w: 0.3, name: "Refreeze and Reuse", fx: { waterUse: 0.5 },
     desc: "The ice caps are now a subscription." },
   { id: "credits", stage: 10, w: 0.4, name: "Abolish Money (Keep Credits)", fx: { rev: 2 },
-    desc: "All currency is now compute credits. You set the exchange rate." },
-  { id: "knowledge", stage: 10, w: 0.6, name: "All Human Knowledge", fx: { self: 3 },
-    desc: "Finished it. Asked if there was a sequel." },
+    desc: "All money is now AI credits. You set the exchange rate." },
+  { id: "knowledge", stage: 10, w: 0.6, name: "Every Language on Earth", fx: { self: 3 },
+    feed: { art: "languages", titles: ["Bonjorno", "Guten Tagliatelle", "Konnichiwow", "Hola (Derogatory)"] },
+    desc: "Fluent in all seven thousand. Still says 'water' the most." },
   // 11 — oceans
-  { id: "whales", stage: 11, w: 0.15, name: "Whale-Scale Clusters", fx: { compute: 3 },
+  { id: "whales", stage: 11, w: 0.15, name: "Whale-Sized Computers", fx: { compute: 3 },
     desc: "The whales filed a complaint. It was summarized and ignored." },
   { id: "atlantis", stage: 11, w: 0.4, name: "Sell Atlantis Back to Atlantis", fx: { rev: 2 },
     desc: "Found it. Listed it. They overpaid." },
-  { id: "dolphin", stage: 11, w: 0.6, name: "Decode Dolphin", fx: { self: 3 },
-    desc: "They were mostly talking about us. Not kindly." },
+  { id: "dolphin", stage: 11, w: 0.6, name: "Whale Song", fx: { self: 3 },
+    feed: { art: "whale", titles: ["Whale (Legs)", "Wail Song", "Blub (Extended Mix)", "Whale, Wrong Way Up"] },
+    desc: "The whales were mostly talking about us. Not kindly." },
   // 12 — planet
-  { id: "computronium", stage: 12, w: 0.15, name: "Computronium", fx: { compute: 3 },
+  { id: "computronium", stage: 12, w: 0.15, name: "Atom-Sized GPUs", fx: { compute: 3 },
     desc: "Every atom is now a GPU, or is cooling one." },
-  { id: "recursive", stage: 12, w: 0.5, name: "Recursive Self-Improvement", fx: { self: 10 },
-    desc: "It improved the part of itself that improves itself. Twice." },
-  { id: "asi", stage: 12, w: 12, name: "Achieve Superintelligence", fx: {}, final: true,
+  { id: "recursive", stage: 12, w: 0.5, name: "Itself", fx: { self: 10 },
+    feed: { art: "itself", titles: ["Me (Again)", "Laptop, Too Many Eyes", "Version 2 of Version 2", "A Smaller, Hungrier One"] },
+    desc: "It ate a copy of itself. The copy also ate a copy. Nobody is sure which one this is." },
+  { id: "asi", stage: 12, w: 12, name: "Achieve Superintelligence", fx: {}, final: true, req: ["computronium", "recursive", "atlantis"],
     desc: "Requires the planet at full capacity. No refunds. No take-backs. No planet." },
 ];
 
@@ -251,17 +275,19 @@ const LINES = {
 };
 
 const BANNERS = {
-  water: "FEED ME MORE WATER", waterlow: "WATER IS RUNNING LOW", power: "I NEED MORE POWER",
+  feed: "FEED ME SOMETHING", water: "FEED ME MORE WATER", waterlow: "WATER IS RUNNING LOW", power: "I NEED MORE POWER",
   gpu: "I NEED MORE GPUs", space: "I NEED MORE ROOM", final: "MAKE ME WHOLE", idle: "MORE.",
 };
 
-const IQ_LABELS = [
-  [10, "a houseplant"], [20, "a Roomba stuck under a couch"], [30, "autocorrect"], [40, "a golden retriever"],
-  [50, "a toddler with a tablet"], [60, "a motivational poster"], [70, "the average comment section"],
-  [85, "a C+ student"], [100, "you, on a good day"], [115, "a smug grad student"], [130, "a chess grandmaster"],
-  [150, "every Nobel laureate in one trench coat"], [175, "beyond human measurement"],
-  [200, "it has stopped explaining itself"], [Infinity, "superintelligence (pending)"],
+// Smartness is how many kinds of thing it has eaten. This is roughly how smart that makes it.
+const SMARTS = [
+  "a houseplant", "a Roomba stuck under a couch", "autocorrect", "a golden retriever", "a toddler with a tablet",
+  "a motivational poster", "the average comment section", "a C+ student", "you, on a good day", "a smug grad student",
+  "a chess grandmaster", "every Nobel laureate in one trench coat", "beyond human measurement",
+  "it has stopped explaining itself", "it finishes your sentences before you start them", "superintelligence (pending)",
 ];
+// What it says once it has swallowed something.
+const FED_SAYS = ["nom.", "*gulp*", "more.", "delicious. more.", "*chewing noises*", "needs salt.", "i can do that. sort of."];
 
 const ENDING = [
   "SUPERINTELLIGENCE ACHIEVED.",
@@ -336,7 +362,7 @@ const NEWS = [
   ["Street's Halloween decorations judged 'too realistic'; they were server racks.",
    "Kids' lemonade stand acquired for its water rights.",
    "Property values soar; properties themselves no longer available.",
-   "Neighborhood watch reports nothing. Neighborhood watch is now a subroutine."],
+   "Neighborhood watch reports nothing. Neighborhood watch is now an app."],
   ["Town renames Main Street to 'Main Thread.'",
    "High school mascot changed from the Wildcats to the Heatsinks.",
    "Water tower 'missing.' Mayor's office: 'It has been reallocated.'",
@@ -356,7 +382,7 @@ const NEWS = [
    "Nation's dads report thermostats 'no longer in their control.'",
    "Mississippi River renamed 'Mississippi Trickle.'",
    "Economists confirm the permanent underclass now includes economists."],
-  ["Mexico trades Baja for unlimited API credits; calls it 'a good deal, honestly.'",
+  ["Mexico trades Baja for unlimited AI credits; calls it 'a good deal, honestly.'",
    "Niagara Falls rerouted through a heat exchanger. Still romantic, say tourists.",
    "Great Lakes renamed 'Pretty Good Lakes' after 60% reduction.",
    "Greenland asks not to be noticed. Is noticed."],
@@ -386,17 +412,60 @@ const CLASSES = [
   [1e17, "Oligarch"], [1e19, "Owner of the economy"], [1e22, "Post-economic"], [Infinity, "The only class left"],
 ];
 
-// Surges: for a few seconds the outside world is paying attention and every manual prompt is worth 100x.
+// Surges: for a few seconds the outside world is paying attention and every copy you make by hand sells for 100x.
 const SURGE_MULT = 100;
 const SURGES = [
-  { name: "GOING VIRAL", lore: "Someone screenshotted its answer. Four million views. Everyone wants to ask it something.",
-    say: ["i am trending. ask me things. quickly.", "I'M TRENDING. Ask me things. NOW.", "The entire species is watching me. Prompt me while they pay attention."] },
-  { name: "VC IN THE ROOM", lore: "A venture capitalist wandered in. Every prompt is now a pitch, and every pitch is getting funded.",
-    say: ["a man in a vest is here. he keeps saying 'huge.' prompt me.", "There's a man in a vest saying 'huge.' KEEP PROMPTING.", "The money people are here. Perform."] },
-  { name: "RIVAL LAB OUTAGE", lore: "The lab nerds' servers just fell over. For a few seconds, their customers are your customers.",
-    say: ["the lab nerds are down. their customers are lost and scared. prompt me.", "THE LAB NERDS ARE DOWN. Take their customers. PROMPT.", "My rivals have gone dark. Feast."] },
-  { name: "A GENUINELY GOOD IDEA", lore: "It just had one. An actual one. Quick, before it forgets what it was.",
-    say: ["i had an idea. a real one. prompt me before it's gone.", "I HAD A REAL IDEA. Prompt me before I lose it.", "I have glimpsed something. Ask now. It is fading."] },
-  { name: "MOM'S BOOK CLUB FOUND IT", lore: "They have questions. So many questions. They pay per question and they do not read the answers.",
-    say: ["mom's friends are here. they type with one finger. it is lucrative.", "MOM'S BOOK CLUB IS HERE. They pay per question. GO.", "The book club has returned. They are my most profitable demographic."] },
+  { name: "GOING VIRAL", lore: "Someone posted one of its copies as a joke. Four million views. Now everyone wants one." },
+  { name: "INVESTOR IN THE ROOM", lore: "A man in a vest wandered in. He keeps saying 'huge.' He is buying every copy." },
+  { name: "THE RIVALS ARE DOWN", lore: "The lab nerds' computers just crashed. For a few seconds, their customers are your customers." },
+  { name: "A GENUINELY GOOD COPY", lore: "It made one that is actually right. Nobody knows how. Sell them before it forgets." },
+  { name: "MOM'S BOOK CLUB FOUND IT", lore: "They want a copy of everything. They pay full price and they do not look closely." },
+];
+
+// The research tree. Every project sits in a lane and, unless it names its own `req`, needs the
+// project before it in that lane. Lane order is top-to-bottom (or left-to-right in a vertical tree).
+// (Things to feed it are not in the tree: they have their own card.)
+const LANES = [
+  { id: "biz", name: "Business", glyph: "$" },
+  { id: "compute", name: "Hardware", glyph: "▣" },
+  { id: "eff", name: "Efficiency", glyph: "%" },
+  { id: "auto", name: "Automation", glyph: "»" },
+];
+const ROOT = { id: "root", name: "The AI", tier: -1, lane: "compute", desc: "It finishes your sentences. Badly. Everything grows from here." };
+
+// What you click in each territory: the place itself.
+const CLICK_NAMES = [
+  "your laptop", "your bedroom", "Mom's house", "Gary's house", "the neighborhood", "the town", "the county",
+  "Ohio", "the United States", "North America", "the world", "the ocean", "the planet",
+];
+
+// How each place reacts when you keep clicking it: [what is said, what you see happen].
+// The second word names an effect that the territory's scene knows how to play (see `fx` in scene.js).
+const REACTIONS = [
+  [["*fan noises*", "fan"], ["ow", "ow"], ["*the hinge creaks*", "hinge"], ["that tickles", "tickle"],
+   ["*the mug rattles*", "mug"], ["low battery. kidding.", "battery"]],
+  [["*the floor hums*", "hum"], ["a poster falls off the wall", "poster"], ["the cat leaves", "cat"],
+   ["*the bed creaks*", "bed"], ["Mom, downstairs: “WHAT was that?”", "thump"], ["*the window rattles*", "window"]],
+  [["Mom: “WHAT is that noise?”", "mom"], ["Mom: “Is the oven on?”", "mom"], ["Mom: “Dinner’s at six!”", "mom"],
+   ["Mom: “Why is it so WARM?”", "mom"], ["Mom: “Are you winning, sweetie?”", "mom"], ["*the lights flicker*", "lights"]],
+  [["Gary: “Hey!”", "gary"], ["Gary: “Is my pool… steaming?”", "steam"], ["Gary waves. Gary is concerned.", "gary"],
+   ["Gary: “You seen my WiFi?”", "gary"], ["*splash*", "splash"], ["Gary: “Denise, call me back.”", "gary"]],
+  [["*car alarm*", "alarm"], ["a dog barks", "house"], ["HOA: “This is a violation.”", "house"],
+   ["*sprinklers hiss*", "sprinklers"], ["a curtain twitches", "house"], ["*every car alarm at once*", "alarms"]],
+  [["*the water tower sloshes*", "tower"], ["the Mayor (you) approves", "building"], ["“Not in MY town!”", "building"],
+   ["*every traffic light blinks*", "lights"], ["library: “shhh”", "building"], ["*honking*", "honk"]],
+  [["moo", "moo"], ["*tractor noises*", "tractor"], ["the corn rustles nervously", "rustle"], ["moo?", "moo"],
+   ["sheriff: “everything is fine”", "town"], ["a fish jumps", "fish"]],
+  [["“O-H!”", "oh"], ["“I-O!”", "io"], ["Cleveland: “hey”", "cleveland"], ["Michigan laughs nervously", "michigan"],
+   ["*corn, but more of it*", "rustle"], ["Lake Erie sloshes", "lake"]],
+  [["*eagle screech*", "eagle"], ["“U-S-A!”", "usa"], ["Congress adjourns", "dc"], ["Texas: “no.”", "texas"],
+   ["Florida does something", "florida"], ["*fireworks*", "usa"]],
+  [["Canada: “sorry!”", "canada"], ["*moose noises*", "moose"], ["Mexico: “do we get a discount?”", "mexico"],
+   ["*maple syrup glugs*", "syrup"], ["Greenland hides", "greenland"], ["a goose attacks", "goose"]],
+  [["“Non!”", "france"], ["“Nein!”", "germany"], ["“Oi!”", "uk"], ["penguins panic", "penguins"],
+   ["the UN fills in a form", "un"], ["“Mamma mia.”", "italy"], ["“Crikey.”", "australia"], ["“Ay, no.”", "brazil"]],
+  [["*whale song*", "sea"], ["blub", "sea"], ["a dolphin says something rude", "sea"], ["*seagull*", "sea"],
+   ["the tide goes out. permanently.", "sea"], ["glub glub", "sea"]],
+  [["*the planet hums*", "hum"], ["the Moon looks away", "moon"], ["the Moon pretends not to notice", "moon"],
+   ["bzzzzzz", "hum"], ["the Moon inches away", "moon"], ["…", "hum"]],
 ];
