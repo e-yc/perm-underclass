@@ -1,17 +1,17 @@
 // ---------- Core simulation (no DOM in here) ----------
 //
 // The loop, in one breath:
-//   FEED it a new thing once (a cookbook, a rare painting). That is permanent.
-//   CLICK to make a copy of something it has eaten. The copies are bad. They sell anyway.
-//   The CASH buys the next thing to feed it, and machines (GPUs) that make copies without you.
+//   FEED it a new thing once (a cookbook, a rare painting): you drag it into the laptop. That is permanent.
+//   It starts PRINTING bad copies of that thing, which roll down a conveyor belt and are sold to the internet.
+//   The CASH buys the next thing to feed it, and machines (GPUs) that ship copies by the crate.
 //   Run out of room for machines and you take over somewhere bigger.
-// MONEY is the only currency. It comes in three ways:
+// MONEY is the only currency. It comes in three streams, all of which end at the internet:
 //     - copies you make by clicking (the territory on screen is the button),
-//     - GPUs, which earn every second,
-//     - mini-AIs, one for each thing it has eaten after the first, which make copies on their own.
+//     - printers, one for each thing it has eaten, which make copies on their own,
+//     - GPUs, which earn every second (their crates, on the second belt).
 //   A copy sells for more the more GPUs are running. GPUs need POWER to run and WATER to stay cool.
 // SMARTNESS is not spent: it is how many kinds of thing it has eaten.
-// In the code a copy is still called a "prompt": promptValue, M.prompt, M.self (copies per second made without you).
+// In the code a copy is still called a "prompt": promptValue, M.prompt, M.self (copies per second the printers make).
 
 const SAVE_KEY = "intelligence-clicker-v3";
 
@@ -98,13 +98,17 @@ function earn(x) {
   G.earned += x;
 }
 
-// One click by hand: one copy made and sold. Scaled by SPEED so clicking stays worthwhile at test speed.
+// One click by hand: one copy made. Scaled by SPEED so clicking stays worthwhile at test speed.
 let BOOST = 1; // 100x while a surge is on (your own clicks only)
 const clickValue = () => promptValue() * SPEED * BOOST;
-function click() {
+// Makes the copy and says what it will fetch. It is not money yet: the page pays it (earn) when it reaches the internet.
+function handCopy() {
   if (!M.fed) return 0; // it has eaten nothing, so there is nothing to copy
   G.clicks++;
-  const v = clickValue();
+  return clickValue();
+}
+function click() { // made and sold on the spot
+  const v = handCopy();
   earn(v);
   return v;
 }

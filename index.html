@@ -4,92 +4,99 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Intelligence Clicker · Escape the Permanent Underclass</title>
-<meta name="description" content="Escape the permanent underclass by feeding everything you can find to a very thirsty AI, selling its terrible copies, and turning your mom's house and eventually the entire planet into its data center. A free incremental game.">
+<meta name="description" content="Escape the permanent underclass by feeding everything you can find to a very thirsty AI, selling its terrible copies to the internet, and turning your mom's house and eventually the entire planet into its data center. A free incremental game.">
 <meta property="og:title" content="Intelligence Clicker · Escape the Permanent Underclass">
 <meta property="og:description" content="Turn your laptop, your mom's house, and eventually the whole planet into a data center for a very thirsty AI.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://perm-underclass.com/">
-<meta name="theme-color" content="#16150f">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2316150f'/%3E%3Crect x='7' y='13' width='18' height='6' fill='%23ffb347'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#15171a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315171a'/%3E%3Crect x='7' y='13' width='18' height='6' rx='1' fill='%23ffb347'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <main>
-  <!-- left: the money, what to feed it next, and the machines -->
-  <section class="col side" id="colMain">
-    <div class="brand">Intelligence Clicker<small>perm-underclass.com</small></div>
-
+  <!-- the money, what to feed it next, and the keys that buy machines -->
+  <section class="col" id="colMain">
     <div class="score">
-      <div class="label">Money</div>
       <div class="big" id="money">$0</div>
-      <div class="sub" id="moneyRate">It has nothing to copy yet.</div>
+      <div class="rate"><b id="rateNum"></b><span id="moneyRate">It has nothing to copy yet.</span></div>
+      <div class="streams" id="streams">
+        <span id="printWrap">Printers <b id="printRate"></b></span>
+        <span id="crateWrap">GPU crates <b id="gpuRate"></b></span>
+        <span id="handWrap">By hand <b id="handRate"></b> a copy</span>
+      </div>
       <div class="sub" id="promptRate"></div>
       <div class="classline">Class: <b id="classLine">Permanent underclass</b></div>
       <div class="warn" id="effNote"></div>
     </div>
 
-    <button id="feed">
-      <span class="feed-title" id="feedTitle">MAKE A COPY</span>
+    <button id="feed" class="key" type="button">
+      <span class="feed-title" id="feedTitle">Make a copy</span>
       <span class="feed-sub" id="feedSub"></span>
     </button>
-    <div class="selfline hidden" id="selfLine"><span class="spin"></span><span id="selfText"></span></div>
 
-    <!-- the loop: feed it a new thing, then click the world to make bad copies of it -->
-    <button class="feedcard" id="feedCard" type="button">
-      <span class="fc-head"><b>Feed it</b><span id="smartLine">Smartness 0</span></span>
-      <span class="fc-body">
-        <span class="fc-art" id="feedArt"></span>
-        <span class="fc-text"><b id="feedName"></b><span class="fc-fx" id="feedFx"></span><em id="feedDesc"></em></span>
-      </span>
-      <span class="fc-price" id="feedMeter"><span id="feedPrice"></span><span class="meter"><i id="feedBar"></i></span></span>
+    <!-- the loop: drag the next thing into the laptop, and a printer on the line starts making bad copies of it -->
+    <button class="feedcard tag" id="feedCard" type="button">
+      <span class="fc-art" id="feedArt"></span>
+      <span class="fc-text"><b id="feedName"></b><em id="feedDesc"></em><span class="fc-fx" id="feedFx"></span></span>
+      <span class="fc-price" id="feedMeter"><span class="meter"><i id="feedBar"></i></span><span id="feedPrice"></span></span>
       <span class="fc-fed" id="feedFed"></span>
-      <span class="fc-smart" id="smartIs"></span>
+      <span class="fc-smart"><b id="smartLine"></b> <span id="smartIs"></span></span>
     </button>
 
     <div class="panel" id="infra">
-      <div class="row">
-        <div class="rowhead"><b>GPUs</b><span><span id="gpuCount">0</span> / <span id="gpuCap">5</span></span>
-          <label class="auto hidden" id="autoGpuWrap"><input type="checkbox" id="autoGpu"> auto</label></div>
-        <div class="meter"><i id="gpuBar"></i></div>
-        <div class="hint">Machines that make copies on their own. More machines, pricier copies.</div>
-        <div class="btns"><button id="gpuA"></button><button id="gpuMax"></button></div>
+      <div class="row" id="rowGpu">
+        <div class="read">
+          <span class="read-name">GPUs</span>
+          <span class="read-val"><span id="gpuCount">0</span> of <span id="gpuCap">5</span></span>
+          <span class="meter"><i id="gpuBar"></i></span>
+        </div>
+        <div class="hint">A GPU is a machine that ships copies by the crate, all day, without you. Every one also makes each copy sell for more.</div>
+        <div class="btns"><button id="gpuA" class="key" type="button"></button><button id="gpuMax" class="key" type="button"></button></div>
+        <label class="auto hidden" id="autoGpuWrap"><input type="checkbox" id="autoGpu"><span>Auto</span></label>
       </div>
 
       <div class="row sub hidden" id="rowPower">
-        <div class="rowhead"><b>Power</b><span><span id="powerHave">0</span> / <span id="powerNeed">0</span> kW</span>
-          <label class="auto hidden" id="autoPowerWrap"><input type="checkbox" id="autoPower"> auto</label></div>
-        <div class="meter"><i id="powerBar"></i></div>
+        <div class="read">
+          <span class="read-name">Power</span>
+          <span class="read-val"><span id="powerHave">0</span> of <span id="powerNeed">0</span> kW</span>
+          <span class="meter"><i id="powerBar"></i></span>
+        </div>
         <div class="hint">A GPU with no power does nothing. Plugged into: <span id="powerSrc"></span>.</div>
-        <div class="btns"><button id="powerA"></button><button id="powerMax"></button></div>
+        <div class="btns"><button id="powerA" class="key" type="button"></button><button id="powerMax" class="key" type="button"></button></div>
+        <label class="auto hidden" id="autoPowerWrap"><input type="checkbox" id="autoPower"><span>Auto</span></label>
       </div>
 
       <div class="row sub hidden" id="rowWater">
-        <div class="rowhead"><b>Water</b><span id="waterNote"></span>
-          <label class="auto hidden" id="autoWaterWrap"><input type="checkbox" id="autoWater"> auto</label></div>
-        <div class="meter water"><i id="waterBar"></i></div>
+        <div class="read">
+          <span class="read-name">Water</span>
+          <span class="read-val" id="waterNote"></span>
+          <span class="meter water"><i id="waterBar"></i></span>
+        </div>
         <div class="hint">GPUs run hot and water cools them. Run dry and they overheat. From: <span id="waterSrc"></span>.</div>
-        <div class="btns"><button id="waterRefill"></button></div>
+        <div class="btns"><button id="waterRefill" class="key" type="button"></button></div>
+        <label class="auto hidden" id="autoWaterWrap"><input type="checkbox" id="autoWater"><span>Auto</span></label>
       </div>
     </div>
   </section>
 
-  <!-- centre: the world -->
-  <section class="col stage" id="colStage">
+  <!-- the world, and under it the floor where the copies are made and sold -->
+  <section class="col" id="colStage">
     <div class="viewport" id="viewport">
       <canvas id="scene"></canvas>
-      <div class="world-hint" id="worldHint">click the cookbook to feed it to your laptop</div>
+      <div class="world-hint" id="worldHint"></div>
 
       <div class="vp-top">
-        <div>
-          <div class="vp-name" id="stageName">Your Laptop</div>
-          <div class="dots" id="dots"></div>
-        </div>
-        <div class="vp-planet">Earth converted<b id="planetPct">0%</b></div>
+        <div class="vp-name" id="stageName">Your Laptop</div>
+        <div class="dots" id="dots"></div>
+        <div class="vp-planet"><b id="planetPct">0%</b> of Earth converted</div>
       </div>
 
       <div class="surge hidden" id="surge">
-        <div class="surge-name"><span id="surgeName"></span><b>COPIES SELL FOR ×100</b></div>
+        <div class="surge-name"><span id="surgeName"></span><b>Copies sell for ×100</b></div>
         <div class="surge-lore" id="surgeLore"></div>
         <div class="meter"><i id="surgeBar"></i></div>
       </div>
@@ -98,44 +105,39 @@
         <div class="tk-small">Territory acquired</div>
         <div class="tk-name" id="tkName"></div>
         <div class="tk-mult" id="tkMult"></div>
-        <div class="tk-nums">Room for <span id="tkFrom"></span> &rarr; <b id="tkTo"></b> GPUs</div>
+        <div class="tk-nums">Room for <b id="tkTo"></b> GPUs, up from <span id="tkFrom"></span></div>
       </div>
     </div>
 
     <div class="ticker" aria-label="News ticker">
-      <span class="tick-live">LIVE</span>
+      <span class="tick-live">Live</span>
       <div class="tick-clip"><div class="tick-track" id="tickTrack"></div></div>
+      <button id="menuBtn" class="menu-btn" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
     </div>
 
-    <button id="expand" class="expand">
-      <span class="ex-main">
-        <span class="ex-kicker" id="exKicker">Next territory</span>
-        <span class="ex-title" id="exTitle"></span>
-        <span class="ex-desc" id="exDesc"></span>
-      </span>
-      <span class="ex-reqs">
-        <span class="req" id="reqMoney"><span class="req-label"><span>Price</span><b id="exMoney"></b></span><span class="meter"><i id="exMoneyBar"></i></span></span>
-      </span>
+    <button id="expand" class="expand tag" type="button">
+      <span class="ex-kicker" id="exKicker">Next territory</span>
+      <span class="ex-title" id="exTitle"></span>
+      <span class="ex-desc" id="exDesc"></span>
+      <span class="req" id="reqMoney"><span class="meter"><i id="exMoneyBar"></i></span><b id="exMoney"></b></span>
     </button>
   </section>
 
-  <!-- right: the brain -->
-  <section class="col side hidden" id="colResearch">
+  <!-- research: what money buys apart from machines -->
+  <section class="col hidden" id="colResearch">
+    <button id="researchBtn" class="research-btn" type="button" aria-expanded="false" aria-controls="treeBox"><span>Research</span><b id="researchBadge"></b><i id="researchArrow"></i></button>
     <h2>Research <small id="researchCount"></small></h2>
     <div id="projects"></div>
     <div class="treebox" id="treeBox"><div class="tree-scroll" id="treeScroll"><div class="tree" id="tree"></div></div></div>
-    <button id="researchBtn" class="research-btn" type="button"><span>Research tree</span><b id="researchBadge"></b><i id="researchArrow"></i></button>
   </section>
 </main>
 
-<footer>
-  <span id="speedNote"></span>
-  <span class="spacer"></span>
-  <span id="saveNote"></span>
-  <button id="layout" class="link">layout: stage</button>
-  <button id="theme" class="link">art style: paper</button>
-  <button id="reset" class="link">wipe save</button>
-</footer>
+<div class="menu hidden" id="menu">
+  <div class="menu-brand">Intelligence Clicker<small>perm-underclass.com</small></div>
+  <div id="speedNote"></div>
+  <div id="saveNote"></div>
+  <button id="reset" class="link" type="button">Wipe the save and start over</button>
+</div>
 
 <div class="overlay hidden" id="intro">
   <div class="ending-box">
@@ -143,7 +145,7 @@
     <p>They say superintelligence is coming. Whoever owns it owns everything. Everyone else gets locked in at the bottom, forever.</p>
     <p>You have a laptop and zero dollars.</p>
     <p>Those lab nerds have a head start, but they don't know your mom doesn't check the electric bill.</p>
-    <div class="btns"><button id="introGo">Start clicking</button></div>
+    <div class="btns"><button id="introGo" class="key" type="button">Start clicking</button></div>
   </div>
 </div>
 
@@ -152,8 +154,8 @@
     <div id="endingLines"></div>
     <div class="ending-stats hidden" id="endingStats"></div>
     <div class="btns hidden" id="endingBtns">
-      <button id="endKeep">Keep feeding it</button>
-      <button id="endReset">Start a new planet</button>
+      <button id="endKeep" class="key" type="button">Keep feeding it</button>
+      <button id="endReset" class="key" type="button">Start a new planet</button>
     </div>
   </div>
 </div>

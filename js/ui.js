@@ -1,4 +1,7 @@
-// ---------- DOM layer ----------
+// ---------- the page ----------
+// Everything that is not the 3D view: the money, the sign for what to feed it next, the keys that buy machines,
+// the tag for the next territory, research, the news. How it looks is all in style.css. The scene (scene.js,
+// line.js) draws the world and the floor under it, and asks this file what the words on them should say.
 
 const $ = (id) => document.getElementById(id);
 const SUF = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
@@ -28,7 +31,7 @@ function renderTicker() {
   track.innerHTML = "";
   for (let rep = 0; rep < 2; rep++) { // two copies, so the loop is seamless
     lines.forEach((line, i) => {
-      if (i === 0) { const b = document.createElement("span"); b.className = "brk"; b.textContent = "BREAKING"; track.appendChild(b); }
+      if (i === 0) { const b = document.createElement("span"); b.className = "brk"; b.textContent = "Breaking"; track.appendChild(b); }
       const s = document.createElement("span"); s.textContent = line; track.appendChild(s);
       const m = document.createElement("span"); m.className = "mkt"; m.textContent = mk[i % mk.length]; track.appendChild(m);
     });
@@ -48,7 +51,7 @@ function startSurge() {
   BOOST = SURGE_MULT;
   set("surgeName", def.name);
   set("surgeLore", def.lore);
-  set("feedTitle", "COPIES ×" + SURGE_MULT + "!");
+  set("feedTitle", "Copies ×" + SURGE_MULT);
   show("surge", true);
   $("feed").classList.add("surging");
   $("viewport").classList.add("surging");
@@ -57,7 +60,7 @@ function endSurge() {
   surge = null;
   BOOST = 1;
   nextSurge = Date.now() + surgeGap();
-  set("feedTitle", "MAKE A COPY");
+  set("feedTitle", "Make a copy");
   show("surge", false);
   $("feed").classList.remove("surging");
   $("viewport").classList.remove("surging");
@@ -75,17 +78,31 @@ function surgeTick() {
 // ---------- buying buttons ----------
 // One sensible lot (about 5% of the territory) and MAX.
 const lot = () => Math.max(1, Math.ceil(cap() / 20));
+const keyText = {};
+function key(id, does, cost) { // a key says what it does, then what it costs
+  const k = does + "|" + (cost || "");
+  if (keyText[id] === k) return;
+  keyText[id] = k;
+  const b = $(id);
+  b.textContent = "";
+  for (const [cls, text] of [["k-do", does], ["k-cost", cost]]) {
+    if (!text) continue;
+    const sp = document.createElement("span");
+    sp.className = cls; sp.textContent = text;
+    b.appendChild(sp);
+  }
+}
 function lotButton(id, noun, have, base, limit) {
   const b = $(id);
   const n = Math.min(lot(), limit - have);
-  if (n <= 0) { set(id, "Full"); b.disabled = true; return; }
+  if (n <= 0) { key(id, "Full"); b.disabled = true; return; }
   const c = bulkCost(base, have, n);
-  set(id, "+" + fmt(n) + (noun ? " " + noun : "") + " · $" + fmt(Math.ceil(c)));
+  key(id, "+" + fmt(n) + (noun ? " " + noun : ""), "$" + fmt(Math.ceil(c)));
   b.disabled = c > G.money;
 }
 function maxButton(id, have, base, limit, short) {
   const n = maxAfford(base, have, G.money, limit - have);
-  set(id, n > 0 && !short ? "Max +" + fmt(n) : "Max");
+  key(id, n > 0 && !short ? "Max +" + fmt(n) : "Max");
   $(id).disabled = n <= 0;
 }
 
@@ -94,13 +111,13 @@ function fxText(p) {
   const f = p.fx, out = [];
   if (f.compute) out.push("GPUs earn ×" + f.compute);
   if (f.rev) out.push("All income ×" + f.rev);
-  if (f.self) out.push("+1 mini-AI, " + f.self + (f.self > 1 ? " copies" : " copy") + "/sec");
+  if (f.self) out.push("Adds a printer: " + (f.self >= 1 ? f.self + (f.self > 1 ? " copies" : " copy") + " a second" : "a copy every " + Math.round(1 / f.self) + " seconds"));
   if (f.prompt) out.push("Copies sell for ×" + f.prompt);
   if (f.waterUse) out.push("Water use −" + Math.round((1 - f.waterUse) * 100) + "%");
   if (f.gpuCost) out.push("GPUs " + Math.round((1 - f.gpuCost) * 100) + "% cheaper");
   if (f.auto) out.push({ water: "Refills water for you", gpu: "Buys GPUs for you", power: "Builds power for you" }[f.auto]);
   if (p.final) out.push(G.gpus < cap() ? "Fill the planet first" : "The point of all this");
-  return out.join(" · ");
+  return out.join(". ");
 }
 let projKey = null, projBtns = {};
 function renderProjects() {
@@ -135,17 +152,12 @@ function renderProjects() {
 }
 
 // ---------- research tree ----------
-// Tiers are territories, lanes are kinds of research. Horizontal in a drawer, vertical in a rail.
-const TG = {
-  h: { ts: 150, ls: 43, nw: 136, nh: 36, px: 12, py: 24 },
-  v: { ts: 86, ls: 88, nw: 82, nh: 62, px: 4, py: 22 },
-};
+// Tiers are territories, running left to right; lanes are kinds of research, top to bottom.
+const TG = { ts: 150, ls: 43, nw: 136, nh: 36, px: 12, py: 26 }; // tier and lane spacing, node size, padding
 const NS = "http://www.w3.org/2000/svg";
-const treeDir = () => (L === "split" ? "v" : "h");
 const laneIndex = (id) => LANES.findIndex((l) => l.id === id);
-function nodeXY(n, dir) {
-  const g = TG[dir], t = n.tier + 1, l = laneIndex(n.lane);
-  return dir === "h" ? [g.px + t * g.ts, g.py + l * g.ls] : [g.px + l * g.ls, g.py + t * g.ts];
+function nodeXY(n) {
+  return [TG.px + (n.tier + 1) * TG.ts, TG.py + laneIndex(n.lane) * TG.ls];
 }
 // own: bought · can: affordable now · open: unlocked, saving up · lock: needs something first · far: next territory
 function nodeState(p) {
@@ -177,9 +189,8 @@ function showTip(id, el) {
   const tip = $("tip");
   tip.classList.remove("hidden");
   const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
-  let x, y; // beside the node, and always fully on screen
-  if (treeDir() === "v") { x = r.left - tw - 12; if (x < 8) x = r.right + 12; y = r.top + r.height / 2 - th / 2; }
-  else { x = r.left + r.width / 2 - tw / 2; y = r.top - th - 10; if (y < 8) y = r.bottom + 10; }
+  let x = r.left + r.width / 2 - tw / 2, y = r.bottom + 10; // under the node, and always fully on screen
+  if (y + th > innerHeight - 8) y = r.top - th - 10;
   tip.style.left = Math.max(8, Math.min(innerWidth - tw - 8, x)) + "px";
   tip.style.top = Math.max(8, Math.min(innerHeight - th - 8, y)) + "px";
 }
@@ -188,18 +199,16 @@ function hideTip() { tipId = tipEl = null; $("tip").classList.add("hidden"); }
 let treeKey = null, treeNodes = {}, treeEdges = [], treeFocus = true;
 function renderTree() {
   if (L === "classic") return;
-  const dir = treeDir(), g = TG[dir], maxTier = Math.min(G.stage + 1, LAST + 1), last = maxTier + 1;
-  const key = dir + ":" + maxTier, tree = $("tree");
+  const g = TG, maxTier = Math.min(G.stage + 1, LAST + 1), last = maxTier + 1;
+  const key = "t" + maxTier, tree = $("tree");
   const div = (cls, text) => { const e = document.createElement("div"); e.className = cls; if (text) e.textContent = text; return e; };
   const at = (e, x, y, w, h) => { e.style.left = x + "px"; e.style.top = y + "px"; if (w) e.style.width = w + "px"; if (h) e.style.height = h + "px"; return e; };
 
   if (key !== treeKey) {
     treeKey = key; treeNodes = {}; treeEdges = []; hideTip();
     tree.innerHTML = "";
-    tree.className = "tree " + dir;
     const rows = LANES.length - 1;
-    const W = dir === "h" ? g.px * 2 + last * g.ts + g.nw : g.px * 2 + rows * g.ls + g.nw;
-    const H = dir === "h" ? g.py + rows * g.ls + g.nh + 8 : g.py + last * g.ts + g.nh + 8;
+    const W = g.px * 2 + last * g.ts + g.nw, H = g.py + rows * g.ls + g.nh + 10;
     tree.style.width = W + "px"; tree.style.height = H + "px";
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("width", W); svg.setAttribute("height", H);
@@ -210,15 +219,9 @@ function renderTree() {
       if (n === ROOT) continue;
       const needs = n.req.map(projectById).filter((r) => !r.feed);
       for (const s of needs.length ? needs : [ROOT]) {
-        const [x1, y1] = nodeXY(s, dir), [x2, y2] = nodeXY(n, dir);
-        let d;
-        if (dir === "h") {
-          const a = y1 + g.nh / 2, b = y2 + g.nh / 2, m = x2 - (g.ts - g.nw) / 2;
-          d = a === b ? `M${x1 + g.nw} ${a}H${x2}` : `M${x1 + g.nw} ${a}H${m}V${b}H${x2}`;
-        } else {
-          const a = x1 + g.nw / 2, b = x2 + g.nw / 2, m = y2 - (g.ts - g.nh) / 2;
-          d = a === b ? `M${a} ${y1 + g.nh}V${y2}` : `M${a} ${y1 + g.nh}V${m}H${b}V${y2}`;
-        }
+        const [x1, y1] = nodeXY(s), [x2, y2] = nodeXY(n);
+        const a = y1 + g.nh / 2, b = y2 + g.nh / 2, m = x2 - (g.ts - g.nw) / 2;
+        const d = a === b ? `M${x1 + g.nw} ${a}H${x2}` : `M${x1 + g.nw} ${a}H${m}V${b}H${x2}`;
         const path = document.createElementNS(NS, "path");
         path.setAttribute("d", d);
         svg.appendChild(path);
@@ -227,18 +230,18 @@ function renderTree() {
     }
     for (let t = 0; t <= Math.min(maxTier, LAST); t++) { // territory names along the tiers
       const h = div("th" + (t === G.stage ? " here" : ""), STAGES[t].name);
-      if (dir === "h") h.style.maxWidth = g.ts - 12 + "px";
-      tree.appendChild(dir === "h" ? at(h, g.px + (t + 1) * g.ts, 6) : at(h, g.px, g.py + (t + 1) * g.ts - 17));
+      h.style.maxWidth = g.ts - 12 + "px";
+      tree.appendChild(at(h, g.px + (t + 1) * g.ts, 6));
     }
     LANES.forEach((ln) => { // lane names beside the root
       if (ln.id === ROOT.lane) return;
-      const [x, y] = nodeXY({ tier: -1, lane: ln.id }, dir);
+      const [x, y] = nodeXY({ tier: -1, lane: ln.id });
       tree.appendChild(at(div("ll", ln.name), x, y, g.nw, g.nh));
     });
     for (const n of nodes) {
       const b = document.createElement("button");
       b.type = "button";
-      const [x, y] = nodeXY(n, dir);
+      const [x, y] = nodeXY(n);
       at(b, x, y, g.nw, g.nh);
       const gl = document.createElement("span"), lb = document.createElement("span");
       gl.className = "tg"; lb.className = "tl";
@@ -277,21 +280,19 @@ function renderTree() {
     const c = G.projects[e.to.id] ? "on" : e.to.stage <= G.stage && reqsMet(e.to) ? "live" : "";
     if (e.path.getAttribute("class") !== c) e.path.setAttribute("class", c);
   }
-  set("researchCount", ready ? "· " + ready + " ready" : "");
+  set("researchCount", ready ? ready + " ready" : "");
   set("researchBadge", ready ? ready + " ready" : "");
-  set("researchArrow", treeOpen ? "▾" : "▴");
   $("researchBtn").classList.toggle("has", ready > 0);
 
   const sc = $("treeScroll"); // keep the frontier in view when it moves
   if (treeFocus && sc.clientWidth) {
     treeFocus = false;
-    if (dir === "h") sc.scrollLeft = Math.max(0, g.px + last * g.ts + g.nw + 12 - sc.clientWidth);
-    else sc.scrollTop = Math.max(0, g.py + last * g.ts + g.nh + 12 - sc.clientHeight);
+    sc.scrollLeft = Math.max(0, g.px + last * g.ts + g.nw + 12 - sc.clientWidth);
   }
   if (tipId) fillTip();
 }
-$("treeScroll").addEventListener("wheel", (e) => { // a mouse wheel scrolls the horizontal tree sideways
-  if (treeDir() !== "h" || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+$("treeScroll").addEventListener("wheel", (e) => { // a mouse wheel scrolls the tree sideways
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
   $("treeScroll").scrollLeft += e.deltaY;
   e.preventDefault();
 }, { passive: false });
@@ -326,22 +327,33 @@ function update() {
   const mr = moneyRate() * SPEED;
   set("money", "$" + fmt(G.money));
   set("classLine", classLabel());
-  set("moneyRate", mr ? "+$" + fmt(mr) + " per second" : M.fed ? "Click " + CLICK_NAMES[G.stage] + " to make a copy." : "It has nothing to copy yet.");
+  set("rateNum", mr ? "+$" + fmt(mr) : "");
+  set("moneyRate", mr ? "a second" : M.fed ? "Click " + CLICK_NAMES[G.stage] + " to make a copy." : "It has nothing to copy yet.");
   const eff = efficiency();
   set("effNote", g > 0 && eff < 0.999
-    ? (G.water <= 0 ? "OVERHEATING: " : "NOT ENOUGH POWER: ") + "running at " + Math.round(eff * 100) + "%" : "");
+    ? (G.water <= 0 ? "Overheating: " : "Not enough power: ") + "the GPUs are running at " + Math.round(eff * 100) + "%" : "");
   set("feedSub", "+$" + fmt(clickValue()) + " a copy");
-  set("promptRate", M.fed ? "+$" + fmt(clickValue()) + " a copy" : "Feed it something first.");
-  show("selfLine", M.self > 0);
-  // everything it eats after the first thing makes it smart enough to run one more mini-AI: a little copy of itself making copies
-  const minis = M.self > 0 ? PROJECTS.reduce((n, p) => n + (p.fx.self && G.projects[p.id] ? 1 : 0), 0) : 0;
-  if (M.self > 0) set("selfText", minis + (minis === 1 ? " mini-AI" : " mini-AIs") + " copying for you · +$" + fmt(selfIncome() * SPEED) + "/s");
-  if (window.Scene3D) { Scene3D.helpers(minis); Scene3D.fed(M.fed > 0); }
+  // where the money comes from: the three streams that end at the internet
+  show("streams", !!M.fed);
+  show("printWrap", M.self > 0);
+  show("crateWrap", g > 0);
+  set("printRate", "$" + fmt(selfIncome() * SPEED) + "/s");
+  set("gpuRate", "$" + fmt(gpuIncome() * SPEED) + "/s");
+  set("handRate", "$" + fmt(clickValue()));
+  set("promptRate", window.Scene3D || M.fed ? "" : "Feed it something first.");
+  if (window.Scene3D) {
+    const fed = fedList();
+    Scene3D.line(fed.map((p) => p.feed.art), fed.map((p) => p.fx.self || 0)); // one printer for each thing it has eaten
+    Scene3D.flow(g > 0 ? (0.3 + 0.2 * Math.log10(1 + g)) * efficiency() : 0, g > 0);
+  }
   renderFeed();
 
   // progressive reveal
-  const started = g > 0 || G.stage > 0;
-  show("infra", started || G.money >= 5 || G.clicks >= 3);
+  const started = g > 0 || G.stage > 0, infraOn = started || G.money >= 5 || G.clicks >= 3;
+  show("infra", infraOn);
+  // an empty lane on the floor says what it is for
+  if (window.Scene3D) Scene3D.hints(M.fed ? "" : "Copies of whatever it eats will roll along here to be sold.",
+    infraOn && g === 0 ? "A GPU is a machine that ships copies by the crate, all day, without you." : "");
   show("colResearch", started);
   show("rowPower", started);
   show("rowWater", started);
@@ -366,10 +378,10 @@ function update() {
   bar("waterBar", G.water / tc);
   $("waterBar").parentNode.classList.toggle("bad", G.water < tc * 0.15);
   set("waterSrc", STAGES[G.stage].water);
-  set("waterNote", G.water <= 0 && g > 0 ? "EMPTY" : wr > 0 ? Math.round(100 * G.water / tc) + "% · dry in " + fmt(G.water / wr / SPEED) + "s" : Math.round(100 * G.water / tc) + "%");
+  set("waterNote", G.water <= 0 && g > 0 ? "Empty" : wr > 0 ? Math.round(100 * G.water / tc) + "%, dry in " + fmt(G.water / wr / SPEED) + "s" : Math.round(100 * G.water / tc) + "%");
   const rc = refillCost();
   $("waterRefill").disabled = rc <= 0.5 * waterPrice() || G.money <= 0;
-  set("waterRefill", rc > G.money && G.money > 0 ? "Top up with $" + fmt(G.money) : "Refill · $" + fmt(Math.ceil(rc)));
+  if (rc > G.money && G.money > 0) key("waterRefill", "Top up", "$" + fmt(G.money)); else key("waterRefill", "Refill", "$" + fmt(Math.ceil(rc)));
 
   // automation toggles
   for (const k of ["Gpu", "Power", "Water"]) {
@@ -389,15 +401,15 @@ function update() {
   const ex = $("expand");
   if (G.stage < LAST) {
     const nx = STAGES[G.stage + 1], ec = expandCost();
-    set("exKicker", canExpand() ? "Ready: click to expand" : "Next territory: " + nx.name);
+    set("exKicker", canExpand() ? "Expand to " + nx.name : "Next: " + nx.name);
     set("exTitle", nx.scheme);
     set("exDesc", nx.schemeDesc + " Room for " + fmt(nx.cap) + " GPUs.");
-    set("exMoney", "$" + fmt(Math.min(G.money, ec)) + " / $" + fmt(ec));
+    set("exMoney", canExpand() ? "$" + fmt(ec) : "$" + fmt(Math.min(G.money, ec)) + " of $" + fmt(ec));
     bar("exMoneyBar", G.money / ec);
     $("exMoneyBar").parentNode.classList.toggle("ok", G.money >= ec);
     ex.disabled = !canExpand();
   } else {
-    set("exKicker", "Final territory");
+    set("exKicker", "The last territory");
     set("exTitle", "There is nowhere left to expand.");
     set("exDesc", "On this planet, anyway. Fill it, then finish the research.");
     show("reqMoney", false);
@@ -408,8 +420,8 @@ function update() {
   renderTree();
   applyInsets();
   document.documentElement.classList.toggle("hinting", !M.fed || G.clicks < 6 || Date.now() < missHint);
-  set("worldHint", M.fed ? "click " + CLICK_NAMES[G.stage] + " to make copies · drag to look around" // the thing you click is the place itself
-    : G.stage === 0 && window.Scene3D ? "click the cookbook to feed it to your laptop" : "feed it something first: use the FEED IT card");
+  set("worldHint", M.fed ? "Click " + CLICK_NAMES[G.stage] + " to make more copies. Drag to look around." // the thing you click is the place itself
+    : window.Scene3D ? "Drag the cookbook into your laptop" : "Feed it something first");
   // the laptop's face shows the AI's biggest problem
   if (window.Scene3D) Scene3D.heroMood(surge ? "surge" : { feed: "hungry", water: "hot", waterlow: "thirsty", power: "dim", gpu: "want", space: "cramped", final: "final" }[d] || "idle");
   document.documentElement.classList.toggle("novice", G.stage < 2); // the hardware explanations fade out once learned
@@ -423,8 +435,9 @@ function update() {
 // ---------- input ----------
 $("feed").onclick = () => {
   if (!M.fed) { nudgeFeed(); return; }
+  const c = centreAt();
+  if (c && c.w > 0) { promptAt(c.x, c.y); return; } // as if you had clicked the middle of the place
   pop(click());
-  if (window.Scene3D) { Scene3D.thump(); Scene3D.pulse(0.3); }
   update();
 };
 function pop(amount, auto) {
@@ -489,74 +502,62 @@ function numberAt(cx, cy, text, said, cls) {
   while (vpops.length > 18) vpops.shift().remove();
   setTimeout(() => { el.remove(); const i = vpops.indexOf(el); if (i >= 0) vpops.splice(i, 1); }, 950);
 }
-// A copy pops out at page position (x, y): a fresh, wrong drawing of the thing, different every time.
-// It hangs in the air for a moment, then flies off to be sold. Small ones (made by a mini-AI) just float away.
-const copies = [];
-function copyPop(x, y, art, small) {
-  if (CALM || copies.length >= 22) return;
-  const c = Art.make(art, 1 + Math.floor(Math.random() * 1e9), small ? 32 : 54);
-  c.className = "copy";
-  c.style.left = x + "px"; c.style.top = y + "px";
-  document.body.appendChild(c);
-  copies.push(c);
-  let over = false;
-  const done = () => { if (over) return; over = true; c.remove(); const k = copies.indexOf(c); if (k >= 0) copies.splice(k, 1); if (!small) bump(); };
-  setTimeout(done, 1400); // whatever happens to the animation
-  if (!c.animate) { done(); return; }
-  const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, d = small ? 22 + Math.random() * 18 : 50 + Math.random() * 55;
-  const bx = (Math.cos(a) * d).toFixed(0), by = (Math.sin(a) * d - 14).toFixed(0), rot = ((Math.random() - 0.5) * 60).toFixed(0);
-  const m = $("money").getBoundingClientRect(), tx = (m.left + 34 - x).toFixed(0), ty = (m.top + m.height / 2 - y).toFixed(0);
-  const out = `translate(calc(-50% + ${bx}px), calc(-50% + ${by}px)) scale(1) rotate(${rot}deg)`;
-  c.animate(small ? [
-    { transform: "translate(-50%, -50%) scale(0.2)", opacity: 1, easing: "cubic-bezier(0.1, 0.8, 0.3, 1)" },
-    { transform: out, opacity: 1, offset: 0.45 },
-    { transform: `translate(calc(-50% + ${bx}px), calc(-50% + ${by - 18}px)) scale(0.9) rotate(${rot}deg)`, opacity: 0 },
-  ] : [
-    { transform: "translate(-50%, -50%) scale(0.2)", easing: "cubic-bezier(0.1, 0.8, 0.3, 1)" },
-    { transform: out.replace("scale(1)", "scale(1.15)"), offset: 0.22 },
-    { transform: out, offset: 0.3 },
-    { transform: out, offset: 0.62, easing: "cubic-bezier(0.6, 0, 0.9, 0.5)" }, // held up for a moment, so you can see how wrong it is
-    { transform: `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(0.3) rotate(${rot}deg)` },
-  ], { duration: small ? 850 : 1000, fill: "forwards" }).onfinish = done;
+// A copy is not money until it is sold. One made by hand rides the line to the internet first, so what it
+// will fetch is owed until it gets there (or for a few seconds at most, in case nobody is watching it go).
+let owedN = 0;
+const owed = new Map(); // token -> { v, t, gold }
+function ship(v, gold) {
+  owed.set(++owedN, { v, t: Date.now(), gold: !!gold });
+  return owedN;
+}
+// it has been sold, at page position (x, y). quiet: just the money, nothing to see.
+function settle(tok, x, y, quiet) {
+  const o = owed.get(tok);
+  if (!o) return;
+  owed.delete(tok);
+  earn(o.v);
+  if (quiet || endingOpen) return;
+  numberAt(x, y, "+$" + fmt(o.v), "", o.gold ? "gold" : "");
+  coins(x, y, o.gold ? 3 : 1, o.gold);
 }
 let heat = 0, heatAt = 0; // 0..1: how fast you have been clicking. Everything gets a little bigger with it.
 let wordsAt = 0;          // when words last appeared, so fast clicking does not bury the place in captions
-// A click on the territory at page position (cx, cy): it makes one copy of something it has eaten, and sells it.
+// A click at page position (cx, cy): on the territory, or on part of the line. It makes one copy of something it
+// has eaten. The copy pops out right there (or out of the printer you clicked, if `art` says which) and is carried off to be sold.
 // pressed: the scene already squashed under the cursor.
-function promptAt(cx, cy, pressed) {
+function promptAt(cx, cy, pressed, art) {
   if (endingOpen || introOpen) return;
-  const now = Date.now();
+  const now = Date.now(), S = window.Scene3D;
   if (!M.fed) { // it has eaten nothing: there is nothing to copy
     numberAt(cx, cy, "", "nothing to copy yet", "none");
-    if (window.Scene3D) Scene3D.thump(cx, cy, 0, !!pressed);
+    if (S) S.thump(cx, cy, 0, !!pressed);
     nudgeFeed();
     return;
   }
   heat = Math.min(1, heat * Math.exp(-(now - heatAt) / 800) + 0.13);
   heatAt = now;
-  const v = click(), thing = someFed();
+  const thing = (art && fedList().find((p) => p.feed.art === art)) || someFed(), tok = ship(handCopy(), surge);
   // every fourth click comes with words: the place reacting, or what this particular copy is called
-  let said = "";
   if (promptN % 4 === 3 && now - wordsAt > 900) {
     wordsAt = now;
-    said = promptN % 8 === 3 ? react() : "“" + thing.feed.titles[Math.floor(Math.random() * thing.feed.titles.length)] + "”";
+    const said = promptN % 8 === 3 ? react() : "“" + thing.feed.titles[Math.floor(Math.random() * thing.feed.titles.length)] + "”";
+    if (said) numberAt(cx, cy, "", said, "none");
   }
   promptN++;
-  numberAt(cx, cy, "+$" + fmt(v), said, surge ? "gold" : "");
-  copyPop(cx, cy, thing.feed.art);
-  coins(cx, cy, 1 + Math.round(2 * heat) + (surge ? 3 : 0));
-  if (window.Scene3D) { Scene3D.thump(cx, cy, heat, !!pressed); Scene3D.pulse(0.3 + 0.4 * heat); }
+  if (!S || !(art ? S.print(art, tok, !!surge) : S.copy(cx, cy, thing.feed.art, tok, !!surge))) settle(tok, cx, cy); // nowhere to watch it go: sold on the spot
+  if (S) { S.thump(cx, cy, heat, !!pressed); S.pulse(0.3 + 0.4 * heat); }
   update();
 }
 
 // ---------- feeding it ----------
-// The other half of the loop. The FEED IT card always shows the next thing it wants. Feeding is permanent:
-// the thing flies into the laptop, it swallows, and the first few copies come straight back out.
-let feedKey = null, feeding = false;
+// The other half of the loop. The next thing it wants sits in the bay at the start of the line, with its price
+// on it, next to a sign saying what it is. You drag it into the laptop's mouth; the price is paid as it is swallowed.
+// Feeding is permanent: a printer for that thing joins the line, and its first few copies are on the house.
+let feedKey = null;
 function renderFeed() {
-  const p = nextFeed(), here = !!p && p.stage <= G.stage, card = $("feedCard");
-  set("smartLine", "Smartness " + M.fed);
-  set("smartIs", M.fed ? "≈ " + smartLabel() : ""); // roughly how smart that makes it
+  const p = nextFeed(), here = !!p && p.stage <= G.stage, card = $("feedCard"), S = window.Scene3D;
+  set("smartLine", "Smartness " + M.fed + ":");
+  set("smartIs", smartLabel()); // roughly how smart that makes it
   const key = (p ? p.id : "none") + ":" + M.fed + ":" + here;
   if (key !== feedKey) { // something else is on offer now, or it has just eaten
     feedKey = key;
@@ -565,83 +566,65 @@ function renderFeed() {
     if (p) art.appendChild(Art.make(p.feed.art, 0, 56));
     art.classList.toggle("mystery", !!p && !here); // the next thing is somewhere you do not own yet: just its shadow
     for (const q of fedList()) { const c = Art.make(q.feed.art, 0, 16); c.title = q.name; fed.appendChild(c); }
-    set("feedName", !p ? "It has eaten everything." : here ? p.name : "???");
-    set("feedFx", !p ? "" : here ? fxText(p) || "Gives it something to copy" : "Somewhere in " + STAGES[p.stage].name);
-    set("feedDesc", !p ? "There is nothing left on Earth to feed it." : here ? p.desc : "Nothing left to feed it here. Expand.");
+    set("feedName", !p ? "It has eaten everything" : here ? p.name : "Nothing left to feed it here");
+    set("feedFx", !p || !here ? "" : fxText(p) || "Gives it something to copy");
+    set("feedDesc", !p ? "There is nothing left on Earth to feed it." : here ? p.desc : "The next thing it wants is somewhere in " + STAGES[p.stage].name + ".");
   }
   show("feedMeter", here);
-  const can = here && canBuyProject(p) && !feeding;
+  const can = here && canBuyProject(p), cost = here ? projectCost(p) : 0;
   if (here) {
-    const cost = projectCost(p);
-    set("feedPrice", !cost ? "FEED IT · free" : can ? "FEED IT · $" + fmt(cost) : "$" + fmt(Math.min(G.money, cost)) + " / $" + fmt(cost));
+    set("feedPrice", can ? (S ? "Drag it into the laptop" : "Click to feed it") : "$" + fmt(Math.min(G.money, cost)) + " of $" + fmt(cost));
     bar("feedBar", cost ? G.money / cost : 1);
   }
-  card.disabled = !can;
+  card.disabled = !here;
   card.classList.toggle("ready", can);
+  // the thing itself is in the bay at the start of the line, with its price on it, for you to pick up
+  if (S) S.offer(p ? p.feed.art : null, !here ? "mystery" : can ? "ready" : "locked", here ? (cost ? "$" + fmt(cost) : "Free") : "", M.fed < 2);
 }
-function nudgeFeed() { // "feed me first"
+function nudgeFeed() { // "feed me first", or "not like that"
   const card = $("feedCard");
   card.classList.remove("nudge"); void card.offsetWidth; card.classList.add("nudge");
+  if (window.Scene3D) Scene3D.nudge();
   missHint = Date.now() + 5000;
   update();
 }
-const mouthAt = () => { // where food goes on the page: the laptop, or the pin that marks it
+const mouthAt = () => { // where food goes on the page: the laptop
   if (window.Scene3D) return Scene3D.mouth();
   const r = $("viewport").getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
-// one copy of p made and sold at page position (x, y), without a click
-function sold(x, y, p) {
-  const v = clickValue();
-  earn(v);
-  numberAt(x, y, "+$" + fmt(v), "");
-  copyPop(x, y, p.feed.art);
-}
-// the thing leaves its card and tumbles into the machine
-function fly(p, done) {
-  const from = $("feedArt").getBoundingClientRect(), to = mouthAt(), c = Art.make(p.feed.art, 0, 64);
-  const x0 = from.left + from.width / 2, y0 = from.top + from.height / 2, dx = to.x - x0, dy = to.y - y0;
-  c.className = "copy food";
-  c.style.left = x0 + "px"; c.style.top = y0 + "px";
-  document.body.appendChild(c);
-  let over = false;
-  const end = () => { if (over) return; over = true; c.remove(); done(); };
-  setTimeout(end, 1100); // whatever happens to the animation
-  if (CALM || !c.animate) { end(); return; }
-  c.animate([
-    { transform: "translate(-50%, -50%) scale(1) rotate(0deg)", easing: "cubic-bezier(0.3, 0, 0.5, 1)" },
-    { transform: `translate(calc(-50% + ${(dx * 0.45).toFixed(0)}px), calc(-50% + ${(dy * 0.45 - 150).toFixed(0)}px)) scale(1.5) rotate(200deg)`, offset: 0.5, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)" },
-    { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${dy.toFixed(0)}px)) scale(0.25) rotate(540deg)` },
-  ], { duration: 800, fill: "forwards" }).onfinish = end;
-}
+// It has swallowed the next thing (you dragged it in). Pays for it, and the line gets a new printer.
 function feedNow() {
-  const p = nextFeed();
-  if (!p || feeding || endingOpen || introOpen || !canBuyProject(p)) return;
+  const p = nextFeed(), S = window.Scene3D;
+  if (!p || endingOpen || introOpen || !canBuyProject(p)) { update(); return false; }
   buyProject(p.id);
-  feeding = true;
-  const swallowed = () => {
-    feeding = false;
-    const m = mouthAt();
-    if (window.Scene3D) {
-      Scene3D.gulp();
-      const el = document.createElement("div"), sp = document.createElement("span");
-      el.className = "say";
-      sp.textContent = FED_SAYS[Math.floor(Math.random() * FED_SAYS.length)];
-      el.appendChild(sp);
-      for (const old of $("viewport").querySelectorAll(".say")) old.remove();
-      Scene3D.say(el);
-      $("viewport").appendChild(el);
-      setTimeout(() => el.remove(), 2100);
-    }
-    for (let i = 0; i < 6; i++) setTimeout(() => sold(m.x + (Math.random() - 0.5) * 50, m.y - 10 + (Math.random() - 0.5) * 30, p), 200 + i * 120); // the first batch
-    update();
-  };
-  // the cookbook is really there on the desk: it hops in by itself. Everything else flies in from the card.
-  if (!(p.id === "cookbook" && window.Scene3D && Scene3D.eatBook(swallowed))) fly(p, swallowed);
+  update(); // the printer is built
+  if (S) {
+    S.gulp();
+    const el = document.createElement("div"), sp = document.createElement("span");
+    el.className = "say";
+    sp.textContent = FED_SAYS[Math.floor(Math.random() * FED_SAYS.length)];
+    el.appendChild(sp);
+    for (const old of $("viewport").querySelectorAll(".say")) old.remove();
+    S.say(el);
+    $("viewport").appendChild(el);
+    setTimeout(() => el.remove(), 2100);
+  }
+  const m = mouthAt();
+  for (let i = 0; i < 6; i++) { // the first batch
+    const tok = ship(clickValue());
+    if (!S || !S.print(p.feed.art, tok)) settle(tok, m.x + (Math.random() - 0.5) * 60, m.y - 10 + (Math.random() - 0.5) * 30);
+  }
   update();
+  return true;
 }
-$("feedCard").onclick = feedNow;
-window.addEventListener("feedbook", feedNow); // you clicked the cookbook on the desk
+window.addEventListener("feedeat", feedNow);            // it was dragged into the laptop and swallowed
+window.addEventListener("feedhint", () => nudgeFeed()); // it was poked instead, or cannot be afforded yet
+$("feedCard").onclick = (e) => {
+  // Feeding is done by hand, in the scene. The card says what and how much, and points at the pad.
+  if (!window.Scene3D || e.detail === 0) feedNow(); // nothing to drag it across, or a keyboard: it goes in by itself
+  else nudgeFeed();
+};
 
 // coins burst out of the click, hang for a moment, then fly to your money
 const flying = [];
@@ -649,12 +632,12 @@ function bump() {
   const m = $("money");
   m.classList.remove("bump"); void m.offsetWidth; m.classList.add("bump");
 }
-function coins(x, y, n) {
+function coins(x, y, n, gold) {
   const m = $("money").getBoundingClientRect(), tx = m.left + 24 - x, ty = m.top + m.height / 2 - y;
   if (CALM) { bump(); return; }
   for (let i = 0; i < n && flying.length < 40; i++) {
     const c = document.createElement("i");
-    c.className = "coin" + (surge ? " gold" : "");
+    c.className = "coin" + (gold ? " gold" : "");
     c.textContent = "$";
     c.style.left = x + "px"; c.style.top = y + "px";
     document.body.appendChild(c);
@@ -671,7 +654,7 @@ function coins(x, y, n) {
 }
 const centreAt = () => (window.Scene3D ? Scene3D.centre() : null); // the middle of the territory on screen
 let missHint = 0, misses = 0;
-window.addEventListener("aiprompt", (e) => { misses = 0; promptAt(e.detail.x, e.detail.y, e.detail.pressed); });
+window.addEventListener("aiprompt", (e) => { misses = 0; promptAt(e.detail.x, e.detail.y, e.detail.pressed, e.detail.art); });
 window.addEventListener("worldmiss", () => { if (++misses >= 2) { misses = 0; missHint = Date.now() + 4000; } }); // clicked the sky twice: say what to click
 document.addEventListener("keydown", (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; // holding a key down is not clicking
@@ -684,27 +667,25 @@ document.addEventListener("keydown", (e) => {
   } else if ((e.key === "r" || e.key === "R") && !onControl && L === "stage") setTreeOpen(!treeOpen);
 });
 
-// The mini-AIs make copies for you. Each time one pecks the territory, a small copy pops out and the money
-// it has made since the last peck floats up from the spot.
-let selfDue = 0;
-window.addEventListener("aiself", (e) => {
-  if (M.self <= 0 || endingOpen || !e.detail.seen || selfDue <= 0) return;
-  const thing = someFed();
-  if (thing) copyPop(e.detail.x, e.detail.y, thing.feed.art, true);
+// Something reached the internet. A copy made by hand is paid for there and then. The printers and the GPUs are
+// paid all the time (see tick): when one of theirs lands, what that stream has brought in since the last one floats up.
+const due = { self: 0, gpu: 0 }, dueAt = { self: 0, gpu: 0 };
+window.addEventListener("linesold", (e) => {
+  const d = e.detail, k = d.kind === "gpu" ? "gpu" : "self", now = Date.now();
+  if (d.tok) { settle(d.tok, d.x, d.y); return; }
+  if (due[k] <= 0 || now - dueAt[k] < 450 || endingOpen) return;
+  dueAt[k] = now;
   const vp = $("viewport"), r = vp.getBoundingClientRect(), el = document.createElement("div"), b = document.createElement("b");
   el.className = "vpop auto";
-  b.textContent = "+$" + fmt(selfDue);
-  selfDue = 0;
+  b.textContent = "+$" + fmt(due[k]);
+  due[k] = 0;
   el.appendChild(b);
-  el.style.left = e.detail.x - r.left + "px";
-  el.style.top = e.detail.y - r.top + "px";
+  el.style.left = d.x - r.left + "px";
+  el.style.top = d.y - r.top + "px";
+  el.style.setProperty("--dx", Math.round((Math.random() - 0.5) * 50) + "px");
   vp.appendChild(el);
   setTimeout(() => el.remove(), 950);
 });
-setInterval(() => { // without the 3D view there is nobody to watch: the number just ticks up on the button
-  if (window.Scene3D || M.self <= 0 || endingOpen) return;
-  pop(selfIncome() * SPEED * 0.9, true);
-}, 900);
 const wire = (id, fn) => { $(id).onclick = () => { fn(); update(); }; };
 wire("gpuA", () => buyGpu(lot()));
 wire("gpuMax", () => buyGpu(Infinity, true));
@@ -732,7 +713,7 @@ function takeover(s, before) {
   set("tkName", s.name);
   set("tkFrom", fmt(before));
   set("tkTo", fmt(s.cap));
-  set("tkMult", "×" + fmt(s.cap / before) + " BIGGER");
+  set("tkMult", fmt(s.cap / before) + "× bigger");
   const t = $("takeover");
   t.classList.add("hidden"); void t.offsetWidth; t.classList.remove("hidden");
   document.body.classList.remove("quake"); void document.body.offsetWidth; document.body.classList.add("quake");
@@ -740,27 +721,13 @@ function takeover(s, before) {
   tkTimer = setTimeout(() => t.classList.add("hidden"), 4500);
 }
 
-// ---------- art style experiments ----------
-const THEMES = ["paper", "terminal", "blueprint"];
-function setTheme(name) {
-  if (!THEMES.includes(name)) name = THEMES[0];
-  document.documentElement.dataset.theme = name;
-  $("theme").textContent = "art style: " + name;
-  try { localStorage.setItem(SAVE_KEY + "-theme", name); } catch (e) {}
-  if (window.Scene3D) Scene3D.theme();
-}
-$("theme").onclick = () => setTheme(THEMES[(THEMES.indexOf(document.documentElement.dataset.theme) + 1) % THEMES.length]);
-try { setTheme(localStorage.getItem(SAVE_KEY + "-theme")); } catch (e) { setTheme(); }
-
-// ---------- layout directions ----------
-// stage: the world fills the window and everything floats over it.
-// split: the world on the left, one control rail on the right.
-// classic: the original three columns.
-const LAYOUTS = ["stage", "split", "classic"];
-let layout = LAYOUTS[0], L = layout, treeOpen = true, INS = [0, 0, 0, 0];
+// ---------- layout ----------
+// stage: the world fills the window, with the floor along the bottom and everything else set over the sky.
+// classic: the same parts stacked in one column, for windows too small for that.
+const LAYOUTS = ["stage", "classic"];
+let layout = LAYOUTS[0], L = layout, treeOpen = false, INS = [0, 0, 0, 0];
 function applyLayout() {
-  const next = innerWidth < 1000 ? "classic" : layout; // the new layouts need room; small windows get the stacked one
-  $("layout").textContent = "layout: " + layout;
+  const next = innerWidth < 1000 ? "classic" : layout; // the stage needs room; small windows get the stacked one
   if (next === L && document.documentElement.dataset.layout === L) return; // a plain resize changes nothing
   L = next;
   document.documentElement.dataset.layout = L;
@@ -775,18 +742,39 @@ function setLayout(name) {
 function setTreeOpen(on) {
   treeOpen = on;
   document.documentElement.classList.toggle("tree-open", on);
+  $("researchBtn").setAttribute("aria-expanded", on ? "true" : "false");
   try { localStorage.setItem(SAVE_KEY + "-tree", on ? "1" : "0"); } catch (e) {}
   treeFocus = true;
   hideTip();
 }
-// Tell the 3D view which part of its canvas the UI leaves free, so the territory is framed there.
+// Tell the 3D view which part of its canvas the page leaves free, so the territory is framed there, and
+// how much of the floor's left end the sign for what to feed it takes up. The page's own words that go
+// with the world (its name, a surge, a takeover) are centred on the same spot.
+const STRIP = 88, LEAD = 280; // the keys and the news along the bottom; the sign at the start of the line
 function applyInsets() {
-  const research = !$("colResearch").classList.contains("hidden");
-  INS = L === "stage" ? [304, 40, 0, 36 + (research ? (treeOpen ? 252 : 40) : 0)] : L === "split" ? [0, 40, 0, 8] : [0, 0, 0, 0];
-  if (window.Scene3D) Scene3D.insets(INS[0], INS[1], INS[2], INS[3]);
+  const stage = L === "stage", root = document.documentElement;
+  let left = 0;
+  if (stage && treeOpen && !$("colResearch").classList.contains("hidden")) { // the research tree is open over the left of the sky
+    const r = $("treeBox").getBoundingClientRect();
+    left = Math.round(Number(r.right) || 0) + 20;
+  }
+  INS = stage ? [left, 84, 0, STRIP] : [0, 62, 0, 0];
+  if (stage) root.style.setProperty("--sign-top", Math.round(Number($("feedCard").getBoundingClientRect().top) || 430) + "px"); // research stops short of it
+  root.style.setProperty("--world-l", INS[0] + "px");
+  root.style.setProperty("--world-r", INS[2] + "px");
+  root.style.setProperty("--world-cx", stage ? Math.round((INS[0] + innerWidth - INS[2]) / 2) + "px" : "50%");
+  // the name of the place sits over the middle of it, unless that would run into the tag for the next place
+  root.style.setProperty("--title-cx", stage ? Math.round((INS[0] + (INS[0] ? innerWidth - 334 : innerWidth - INS[2])) / 2) + "px" : "50%");
+  if (window.Scene3D) { Scene3D.insets(INS[0], INS[1], INS[2], INS[3]); Scene3D.lead(stage ? LEAD : 0); }
 }
-$("layout").onclick = () => setLayout(LAYOUTS[(LAYOUTS.indexOf(layout) + 1) % LAYOUTS.length]);
 $("researchBtn").onclick = () => setTreeOpen(!treeOpen);
+{ // the menu: the name of the game, the test-speed switch, and the save
+  const menu = $("menu"), btn = $("menuBtn");
+  const setMenu = (on) => { menu.classList.toggle("hidden", !on); btn.setAttribute("aria-expanded", on ? "true" : "false"); };
+  btn.onclick = () => setMenu(menu.classList.contains("hidden"));
+  document.addEventListener("pointerdown", (e) => { if (e.target.closest && !e.target.closest("#menu, #menuBtn")) setMenu(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+}
 window.addEventListener("resize", applyLayout);
 {
   const q = new URLSearchParams(location.search);
@@ -795,6 +783,7 @@ window.addEventListener("resize", applyLayout);
   layout = LAYOUTS.includes(q.get("layout")) ? q.get("layout") : LAYOUTS.includes(saved) ? saved : LAYOUTS[0];
   treeOpen = q.has("tree") ? q.get("tree") !== "0" : open === "1"; // closed until asked for: the world comes first
   document.documentElement.classList.toggle("tree-open", treeOpen);
+  $("researchBtn").setAttribute("aria-expanded", treeOpen ? "true" : "false");
   applyLayout();
 }
 
@@ -844,8 +833,8 @@ load();
   }
 }
 $("speedNote").innerHTML = SPEED === 1
-  ? 'Normal speed · <a href="?speed=20">switch to 20× test speed</a>'
-  : "PROTOTYPE: running at " + SPEED + '× speed · <a href="?speed=1">switch to normal speed</a>';
+  ? 'Running at normal speed. <a href="?speed=20">Switch to 20× test speed</a>'
+  : "Test build: running at " + SPEED + '× speed. <a href="?speed=1">Switch to normal speed</a>';
 if (G.t === 0 && G.clicks === 0 && !NOSAVE) { show("intro", true); introOpen = true; } // the premise, once
 $("introGo").onclick = () => { show("intro", false); introOpen = false; };
 if (new URLSearchParams(location.search).has("surge")) nextSurge = 0; // dev: start a surge right away
@@ -880,8 +869,11 @@ setInterval(() => {
   const dt = Math.min(5, (now - lastFrame) / 1000);
   lastFrame = now;
   tick(dt * SPEED);
-  selfDue = M.self > 0 ? selfDue + selfIncome() * dt * SPEED : 0;
+  // what each stream has brought in since its last delivery landed (never more than a few seconds' worth)
+  due.self = Math.min(due.self + selfIncome() * dt * SPEED, selfIncome() * SPEED * 3);
+  due.gpu = Math.min(due.gpu + gpuIncome() * dt * SPEED, gpuIncome() * SPEED * 3);
+  for (const [tok, o] of owed) if (now - o.t > 9000) settle(tok, 0, 0, true); // a copy that never arrived (the tab was hidden) is sold anyway
   update();
-  if (now - lastSave > 5000) { save(); lastSave = now; set("saveNote", NOSAVE ? "dev view: not saving" : "saved"); }
+  if (now - lastSave > 5000) { save(); lastSave = now; set("saveNote", NOSAVE ? "Dev view: not saving." : "Saved."); }
 }, 100);
 update();

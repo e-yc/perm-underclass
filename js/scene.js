@@ -9,11 +9,15 @@
 //
 // The territory is also the thing you click. A click squashes it, sends a ripple out from
 // under the cursor that makes everything hop as it passes, and throws sparks. Every so often
-// the place reacts (Mom comes to the door, a car alarm goes off, a cow jumps). The mini-AIs
-// that click for you fly around over it and peck at it.
+// the place reacts (Mom comes to the door, a car alarm goes off, a cow jumps).
+//
+// Along the bottom, drawn over the world and fixed on screen, is the machine's floor (line.js): the
+// printers, the belts and THE INTERNET. Copies you make by clicking pop out of the place and are thrown
+// onto it; boxes fly to it from the GPU racks; food is dragged from it into the laptop.
 
 import * as THREE from "../vendor/three.module.min.js";
 import { makeLaptop } from "./hero.js";
+import { makeLine } from "./line.js";
 
 const canvas = document.getElementById("scene");
 let renderer = null;
@@ -28,6 +32,7 @@ if (renderer) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.localClippingEnabled = true; // ripples are trimmed to the ground they run across
+  renderer.autoClear = false;           // two passes a frame: the world, then the line on top of it
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1.6, 0.05, 3000);
@@ -264,8 +269,8 @@ gl_Position = projectionMatrix * mvPosition;
     });
     B.count = L.count = 0;
     const f = {
-      n,
-      get k() { return last; }, // how many are converted
+      n, units,
+      get k() { return last; }, // how many are converted (the first k of units)
       set(k) {
         k = Math.max(0, Math.min(n, Math.round(k)));
         if (k === last) return;
@@ -380,8 +385,6 @@ gl_Position = projectionMatrix * mvPosition;
   const NA_AZ = -100 * RAD;
 
   // ---------- small animations, for when a place reacts ----------
-  const BOOK0 = V3(5.3, 0, -1.6), books = []; // the cookbook on the desk (every copy of the desk scene has one)
-  let bookGone = false, eating = false;
   const anims = [];
   const play = (dur, fn) => { anims.push({ t: 0, dur, fn }); }; // fn(k) with k running 0..1
   function jump(o, h, dur = 0.45, n = 1) { // hop on the spot n times
@@ -443,20 +446,9 @@ gl_Position = projectionMatrix * mvPosition;
       slab(g, 15, 0.5, 9, WOOD, 0, -0.5, 0); // this slab becomes the bedroom desk
       slab(g, 0.8, 0.4, 0.55, "#f4f1e6", -3.3, 0, -3.2); // the charger. the laptop never unplugs from it.
       const mug = cyl(g, 1, 1.1, "#e2401c", -5.2, 0, 1.6);
-      // Mom's cookbook. It is the first thing the laptop eats (see "feeding").
-      const book = new THREE.Group();
-      mesh(book, BOX, fixed("#c9442e"), 2.4, 0.06, 3.2, 0, 0, 0); // (moved as one piece by hand, so the label stays on the cover)
-      mesh(book, BOX, fixed("#f4f1e6"), 2.2, 0.3, 3, 0.08, 0.06, 0);
-      mesh(book, BOX, fixed("#c9442e"), 2.4, 0.06, 3.2, 0, 0.36, 0);
-      mesh(book, BOX, fixed("#8f2f20"), 0.14, 0.42, 3.2, -1.2, 0, 0);
-      mesh(book, BOX, fixed("#f4f1e6"), 1.3, 0.03, 0.9, 0.2, 0.42, -0.6, false);
-      book.position.copy(BOOK0);
-      book.visible = !bookGone;
-      g.add(book);
-      books.push(book);
       const units = [[2.9, -0.6], [2.9, 0.9], [-2.9, -0.4], [-2.9, 1.1], [4.7, 1.6]]
         .map(([x, z]) => ({ p: [x, 0, z], s: [1.7, 0.45, 0.9] }));
-      return { f: field(g, units, { convert: false }), r: 9, el: 0.5, swing: [0.25, 0.5], foot: [15, 3, 9], book, fx: {
+      return { f: field(g, units, { convert: false }), r: 9, el: 0.5, swing: [0.25, 0.5], foot: [15, 3, 9], fx: {
         fan() { hero.act("fan"); spray(heroAt(0.5), 6, "#f4f1e6", { up: 0.12, out: 0.4, g: -0.3, life: 0.6, grow: 1.5, size: 1.4 }); return heroAt(3); },
         ow() { hero.act("jump"); return heroAt(3.6); },
         hinge() { hero.act("creak"); return heroAt(3); },
@@ -925,41 +917,15 @@ gl_Position = projectionMatrix * mvPosition;
     if (popped) wobV = Math.min(wobV, 0) - (8 + 5 * hot); // let go: it springs up past its resting height
     else wobV = Math.min(18, wobV + 8 + 4 * hot);         // no press to release (keyboard): squash, then rebound
     shove(1.2 + 7 * hot * hot);
-    hero.poke();
+    hero.poke(); line.pet.poke();
   }
 
   // ---------- feeding ----------
-  // The first thing it eats is the cookbook on the desk, which really does hop into the laptop.
-  // Everything after that flies in from the page (ui.js) and lands on the laptop, or on the pin that marks it.
-  function setFed(any) { // has it eaten the cookbook yet?
-    if (eating || any === bookGone) return;
-    bookGone = any;
-    for (const b of books) { b.visible = !any; b.position.copy(BOOK0); b.rotation.set(0, 0, 0); b.scale.setScalar(1); }
-  }
-  function eatBook(done) { // false if the cookbook is not there to be seen, so the page can show it another way
-    const b = cur && cur.stage === 0 && !tr && cur.book;
-    if (!b || !b.visible || eating) return false;
-    eating = true;
-    hero.gulp(1.1);
-    const from = b.position.clone(), to = heroAt(1.2);
-    play(0.8, (k) => {
-      const e = k * k * (3 - 2 * k);
-      b.position.lerpVectors(from, to, e);
-      b.position.y += Math.sin(k * Math.PI) * 3.4;
-      b.rotation.set(k * 7, k * 4, 0);
-      b.scale.setScalar(1 - 0.8 * e);
-      if (k < 1) return;
-      eating = false;
-      setFed(true);
-      done();
-    });
-    return true;
-  }
-  const mouthP = () => (cur.stage < 2 ? heroAt(1.3) : plug); // the laptop while you can see it, its pin once you cannot
+  // Food is dragged from the pad on the line into the laptop's mouth (line.js does the carrying).
   function gulp() { // it has swallowed something, and the whole place feels it
     if (!cur) return;
     const p = cur.stage < 2 ? heroAt(0.2) : plug;
-    hero.gulp(0.5);
+    hero.gulp(0.5); line.pet.gulp(0.5);
     upAt(p, tapN);
     hitP.copy(p);
     if (!cur.globe) hitP.y = 0;
@@ -969,6 +935,25 @@ gl_Position = projectionMatrix * mvPosition;
     wobV = Math.min(18, wobV + 12);
     kick = 1;
     shove(6);
+  }
+  // Where on the canvas (x from the left, y up from the bottom) one of the working racks is: crates of
+  // copies fly from them to the line. With nothing new built here yet, they come from the place you already filled.
+  const rackP = V3(0, 0, 0);
+  function rackOnScreen(out) {
+    const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1, f = cur.f;
+    for (let i = 0; i < 5; i++) {
+      if (i < 4 && f.k > 0) {
+        const u = f.units[Math.floor(Math.random() * f.k)];
+        rackP.set(u.p[0], u.p[1], u.p[2]);
+        if (!cur.globe) rackP.y += u.dh || u.s[1];
+      } else rackP.copy(f.k > 0 || cur.stage === 0 ? cam.T : plug);
+      if (!clearView(rackP)) continue;
+      P.copy(rackP).project(camera);
+      if (P.z > 1 || Math.abs(P.x) > 0.98 || Math.abs(P.y) > 0.98) continue;
+      out.x = (P.x * 0.5 + 0.5) * cw; out.y = (P.y * 0.5 + 0.5) * ch;
+      return true;
+    }
+    return false;
   }
 
   // ---------- bits: sparks, droplets, steam, fireworks ----------
@@ -1048,116 +1033,22 @@ gl_Position = projectionMatrix * mvPosition;
   const pins = [];
   function placePin(pn) {
     const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-    P.copy(pn.p).project(camera);
-    const x = Math.max(inset.l + 90, Math.min(cw - inset.r - 90, (P.x * 0.5 + 0.5) * cw)), y = Math.max(inset.t + 44, (-P.y * 0.5 + 0.5) * ch);
+    let x, y;
+    if (pn.at) ({ x, y } = pn.at()); // something on the line: it says where it is on the canvas itself
+    else {
+      P.copy(pn.p).project(camera);
+      x = Math.max(inset.l + 90, Math.min(cw - inset.r - 90, (P.x * 0.5 + 0.5) * cw)); y = Math.max(inset.t + 44, (-P.y * 0.5 + 0.5) * ch);
+    }
     pn.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 
-  // ---------- mini-AIs: the little copies that do the clicking for you ----------
-  // One per piece of self-improvement research. They hover over the territory, and every so often
-  // one dives down and pecks it: a small ripple, a couple of sparks and some money.
-  function botFace(pecking) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const x = c.getContext("2d"), rr = (a, b, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(a, b, w, h, r); else x.rect(a, b, w, h); };
-    x.lineCap = x.lineJoin = "round";
-    x.strokeStyle = "#16150f"; x.lineWidth = 3;
-    x.beginPath(); x.moveTo(32, 17); x.lineTo(32, 8); x.stroke(); // antenna
-    x.fillStyle = "#ffb347"; x.beginPath(); x.arc(32, 7, 4.5, 0, 6.283); x.fill(); x.stroke();
-    x.fillStyle = "#16150f"; rr(8, 16, 48, 40, 10); x.fill();
-    x.strokeStyle = "#ffb347"; x.lineWidth = 2.5; rr(10.5, 18.5, 43, 35, 8); x.stroke();
-    x.fillStyle = "#ffb347"; x.lineWidth = 4;
-    for (const s of [-1, 1]) {
-      if (pecking) { x.beginPath(); x.moveTo(32 + s * 17, 28); x.lineTo(32 + s * 9, 33); x.lineTo(32 + s * 17, 38); x.stroke(); } // > <
-      else { rr(32 + s * 11 - 4, 26, 8, 13, 3); x.fill(); }
-    }
-    if (pecking) { x.beginPath(); x.arc(32, 46, 4, 0, 6.283); x.fill(); } else x.fillRect(27, 45, 10, 3);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.SpriteMaterial({ map: t, depthWrite: false });
-  }
-  const bots = [], botMat = [];
-  let botsReady = false;
-  function setBots(n) {
-    n = Math.max(0, Math.min(14, n | 0));
-    if (n === bots.length && botsReady) return;
-    if (!botMat.length) botMat.push(botFace(false), botFace(true));
-    while (bots.length > n) scene.remove(bots.pop().s);
-    while (bots.length < n) {
-      const s = new THREE.Sprite(botMat[0]);
-      s.renderOrder = 6;
-      scene.add(s);
-      // a new one hatches out of the laptop; ones you already had when the page loaded are simply there
-      const b = { s, i: bots.length, p: plug.clone(), home: V3(0, 0, 0), to: V3(0, 0, 0), n: V3(0, 1, 0), st: 0, k: 0,
-        wait: 0.5 + Math.random() * 1.5, born: botsReady ? clock : -9, snap: !botsReady };
-      bots.push(b);
-    }
-    botsReady = true;
-  }
-  const bA = V3(0, 0, 0), bB = V3(0, 0, 0), bN = V3(0, 0, 0), bD = V3(0, 0, 0);
-  function botHome(b) { // where it hovers when it is not pecking
-    const i = b.i, a = clock * 0.2 + i * 2.39996, bob = Math.sin(clock * 1.7 + i * 1.3), wide = 0.34 + 0.14 * ((i * 0.618) % 1);
-    if (!cur.globe) { // a loose ring over the place
-      b.home.set(cam.T.x + Math.cos(a) * vr * wide, cam.T.y + vr * (0.3 + 0.025 * bob), cam.T.z + Math.sin(a) * vr * wide);
-    } else if (cam.T.lengthSq() < 1) { // the whole planet: they circle it like satellites
-      const ro = (cur.ball || R) + vr * 0.13, y = Math.sin(a * 0.7 + i * 2.1) * ro * 0.4, q = Math.sqrt(ro * ro - y * y);
-      b.home.set(Math.cos(a) * q, y, Math.sin(a) * q);
-    } else { // part of the planet: a ring over the bit you own
-      bN.copy(cam.T).normalize();
-      bA.set(0, 1, 0).cross(bN).normalize(); bB.crossVectors(bN, bA);
-      b.home.copy(bN).multiplyScalar(R + vr * 0.25).addScaledVector(bA, Math.cos(a) * vr * wide).addScaledVector(bB, Math.sin(a) * vr * wide);
-      b.home.setLength(R + vr * (0.2 + 0.02 * bob));
-    }
-  }
-  function botTarget(b) { // the spot under it, pulled in a little so it lands on the territory
-    if (!cur.globe) {
-      const f = cur.foot, j = () => (Math.random() - 0.5) * vr * 0.16;
-      b.to.set(cam.T.x + (b.p.x - cam.T.x) * 0.7 + j(), 0, cam.T.z + (b.p.z - cam.T.z) * 0.7 + j());
-      if (!tr) b.to.set(Math.max(-f[0] * 0.47, Math.min(f[0] * 0.47, b.to.x)), 0, Math.max(-f[2] * 0.47, Math.min(f[2] * 0.47, b.to.z)));
-      b.n.set(0, 1, 0);
-    } else {
-      b.n.copy(b.p).normalize();
-      if (cam.T.lengthSq() >= 1) b.n.lerp(bN.copy(cam.T).normalize(), 0.35).normalize();
-      b.to.copy(b.n).multiplyScalar((cur.ball || R + 0.4));
-    }
-  }
-  function peck(b) {
-    tapRing(b.to, b.n, 0.11);
-    ripple(b.to, 0.35);
-    spray(_p3.copy(b.to).addScaledVector(b.n, vr * 0.01), 3, 0xffd54a, { up: 0.5, out: 0.2, life: 0.4, size: 0.8 });
-    hero.nibble();
-    P.copy(b.to).project(camera);
-    const r = canvas.getBoundingClientRect();
-    window.dispatchEvent(new CustomEvent("aiself", { detail: { // the page shows the money it just made
-      x: r.left + (P.x * 0.5 + 0.5) * r.width, y: r.top + (-P.y * 0.5 + 0.5) * r.height, seen: P.z < 1 && clearView(b.to) } }));
-  }
-  function stepBots(dt, perPx) {
-    const n = bots.length;
-    if (!n) return;
-    const gap = n / Math.min(5, 0.8 + 0.7 * n); // seconds between one bot's pecks: the swarm manages a few a second
-    for (const b of bots) {
-      botHome(b);
-      if (b.snap) { b.p.copy(b.home); b.snap = false; } else b.p.lerp(b.home, Math.min(1, dt * 2.5));
-      let e = 0, squash = 0; // e: how far into the dive it is
-      if (b.st === 0) {
-        b.wait -= dt;
-        if (b.wait <= 0 && !tr && clock - b.born > 1.2) { b.st = 1; b.k = 0; botTarget(b); }
-      } else if (b.st === 1) { // dive
-        b.k += dt / 0.17; e = Math.min(1, b.k) ** 2;
-        if (b.k >= 1) { b.st = 2; b.k = 0; e = 1; peck(b); }
-      } else { // bounce back up
-        b.k += dt / 0.42; e = (1 - Math.min(1, b.k)) ** 2; squash = Math.max(0, 1 - b.k / 0.3);
-        if (b.k >= 1) { b.st = 0; b.wait = gap * (0.6 + 0.8 * Math.random()); }
-      }
-      const px = 30 * Math.min(1, Math.max(0, (clock - b.born) / 0.4)) * (1 + 0.25 * Math.sin(Math.min(1, (clock - b.born) / 0.5) * Math.PI)); // pops into being
-      bD.copy(b.p);
-      const size = px * perPx(Math.max(1e-6, V.copy(bD).sub(camera.position).dot(cF)));
-      if (e > 0) bD.lerp(_p3.copy(b.to).addScaledVector(b.n, size * 0.42), e);
-      b.s.position.copy(bD);
-      b.s.scale.set(size * (1 + 0.3 * squash), size * (1 - 0.3 * squash), 1);
-      b.s.material = botMat[b.st === 2 && b.k < 0.6 ? 1 : 0];
-    }
-  }
+  // ---------- the line ----------
+  const line = makeLine(canvas, {
+    sold: (d) => window.dispatchEvent(new CustomEvent("linesold", { detail: d })),        // something reached the internet
+    eat: () => window.dispatchEvent(new CustomEvent("feedeat")),                          // food went down its throat
+    hint: (why) => window.dispatchEvent(new CustomEvent("feedhint", { detail: { why } })), // food was poked, not dragged, or is not ready
+  });
+  const env = { cw: 1, ch: 1, rect: null, inset: null, lead: 0, stage: 0, zt: 1, pointer: null, mouth: { x: 0, y: 0 }, home: { x: 0, y: 0, seen: false }, rack: rackOnScreen };
 
   // the charger cable: a ribbon that always faces the camera, from the laptop to the plug
   const CABLE_N = 22;
@@ -1209,13 +1100,20 @@ gl_Position = projectionMatrix * mvPosition;
   // A press that barely moves is a click; a click on the territory puts it to work.
   let azOff = 0, elOff = 0, held = false, dragging = false, lastX = 0, lastY = 0, downX = 0, downY = 0;
   const clampEl = (el) => Math.max(0.06, Math.min(1.5, el));
+  // A press can land on the world (click it, or drag to look around), on the food (drag it to the laptop),
+  // or on some other part of the line (a click there makes a copy too).
+  let mode = "", picked = null;
   canvas.addEventListener("pointerdown", (e) => {
     held = true; dragging = false; downX = e.clientX; downY = e.clientY;
-    pressed = hitAt(e.clientX, e.clientY); // it gives under the cursor straight away, before you let go
+    picked = line.pick(e.clientX, e.clientY);
+    mode = !picked ? "world" : picked.what !== "food" ? "line" : line.grab(e.clientX, e.clientY) ? "food" : "";
+    pressed = mode === "world" && hitAt(e.clientX, e.clientY); // it gives under the cursor straight away, before you let go
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!held || !cur) return;
+    if (mode === "food") { line.dragTo(e.clientX, e.clientY); return; }
+    if (mode !== "world") return;
     if (!dragging) {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) < 6) return;
       dragging = true; pressed = false; lastX = e.clientX; lastY = e.clientY;
@@ -1226,16 +1124,15 @@ gl_Position = projectionMatrix * mvPosition;
     elOff = clampEl(cur.el + elOff + (e.clientY - lastY) * 0.006) - cur.el;
     lastX = e.clientX; lastY = e.clientY;
   });
+  const letGo = () => { held = dragging = pressed = false; mode = ""; picked = null; canvas.classList.remove("dragging"); };
   canvas.addEventListener("pointerup", (e) => {
-    if (held && !dragging) {
-      const on = hitAt(e.clientX, e.clientY);
-      // a click on the uneaten cookbook feeds it to the laptop; anywhere else on the territory makes a copy
-      const book = on && cur.book && cur.book.visible && !eating && caster.intersectObject(cur.book, true).length > 0;
-      window.dispatchEvent(new CustomEvent(book ? "feedbook" : on ? "aiprompt" : "worldmiss", { detail: { x: e.clientX, y: e.clientY, pressed } }));
-    }
-    held = dragging = pressed = false; canvas.classList.remove("dragging");
+    const tap = Math.hypot(e.clientX - downX, e.clientY - downY) < 6, detail = { x: e.clientX, y: e.clientY, pressed, art: (picked && picked.art) || "" };
+    if (mode === "food") line.drop(e.clientX, e.clientY);
+    else if (held && mode === "line" && tap) window.dispatchEvent(new CustomEvent("aiprompt", { detail }));
+    else if (held && mode === "world" && !dragging) window.dispatchEvent(new CustomEvent(hitAt(e.clientX, e.clientY) ? "aiprompt" : "worldmiss", { detail }));
+    letGo();
   });
-  canvas.addEventListener("pointercancel", () => { held = dragging = pressed = false; canvas.classList.remove("dragging"); });
+  canvas.addEventListener("pointercancel", () => { if (mode === "food") line.drop(-1e5, -1e5); letGo(); });
 
   // The page's UI can cover parts of the canvas. The scene is framed inside what is left (px from each edge).
   const inset = { l: 0, t: 0, r: 0, b: 0 }, insetTo = { l: 0, t: 0, r: 0, b: 0 };
@@ -1267,7 +1164,6 @@ gl_Position = projectionMatrix * mvPosition;
       };
       if (!S.swing) angle = Math.atan2(tr.dir.x, tr.dir.z);
       carry(S.slot);
-      for (const b of bots) { b.p.applyMatrix4(mx); b.st = 0; } // the mini-AIs come along
       noteUntil = clock + ZOOM_SECONDS + 6;
     } else {
       if (prev) scene.remove(prev.g);
@@ -1284,7 +1180,6 @@ gl_Position = projectionMatrix * mvPosition;
       tr = null;
       dock.p.copy(DOCK0); dock.q.identity(); dock.k = 1; plug.copy(PLUG0);
       for (let s = 1; s <= stage; s++) carry(slotOf(s));
-      for (const b of bots) { b.snap = true; b.st = 0; }
     }
     shownFill = 0;
     wob = wobV = 0;
@@ -1325,11 +1220,6 @@ gl_Position = projectionMatrix * mvPosition;
       if (a.t >= 1) anims.splice(i, 1);
     }
 
-    if (cur.book && cur.book.visible && !eating) { // the cookbook fidgets until somebody feeds it to the laptop
-      cur.book.position.y = Math.abs(Math.sin(clock * 3.4)) * 0.32 + liftAt(BOOK0);
-      cur.book.rotation.y = Math.sin(clock * 1.7) * 0.12;
-    }
-
     // racks arrive quickly but not instantly, so a big purchase visibly sweeps across the territory
     shownFill += (wantFill - shownFill) * Math.min(1, dt * 5);
     cur.f.set(wantFill > 0 ? Math.max(1, shownFill * cur.f.n) : 0);
@@ -1348,7 +1238,8 @@ gl_Position = projectionMatrix * mvPosition;
     const el = clampEl(cur.el + elOff);
     for (const k in inset) inset[k] += (insetTo[k] - inset[k]) * Math.min(1, dt * 7);
     const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-    const fw = Math.max(120, cw - inset.l - inset.r), fh = Math.max(120, ch - inset.t - inset.b);
+    const lineH = line.h + 14; // the line stands along the bottom: the territory is framed in what is left above it
+    const fw = Math.max(120, cw - inset.l - inset.r), fh = Math.max(120, ch - inset.t - inset.b - lineH);
     const fit = 2.55 * ch * Math.max(1 / fh, 1.45 / fw); // camera distance per unit of radius, to fit it in the free area
     const d1 = cur.r * fit;
     T1.copy(cur.T);
@@ -1382,7 +1273,7 @@ gl_Position = projectionMatrix * mvPosition;
       shVX += (-shX * 900 - shVX * 38) * (dt / 2); shX += shVX * (dt / 2);
       shVY += (-shY * 900 - shVY * 38) * (dt / 2); shY += shVY * (dt / 2);
     }
-    camera.setViewOffset(cw, ch, (inset.r - inset.l) / 2 + shX, (inset.b - inset.t) / 2 + shY, cw, ch); // centre it in the free area
+    camera.setViewOffset(cw, ch, (inset.r - inset.l) / 2 + shX, (inset.b + lineH - inset.t) / 2 + shY, cw, ch); // centre it in the free area
     if (cur.globe) { // on the globe the sun rides along with the camera so the bit you own is always lit
       sun.target.position.copy(cam.T);
       sun.position.copy(cam.T).addScaledVector(cam.dir, cur.r * 2).addScaledVector(cam.up, cur.r * 1.2);
@@ -1413,8 +1304,10 @@ gl_Position = projectionMatrix * mvPosition;
       moon.scale.setScalar(1.25 * moonK);
       moon.rotation.y = moonA * 2 + moonShy * 4;
     }
-    const perPx = placeHero(dt, cw, ch, fw, fh, jx, jy);
-    stepBots(dt, perPx);
+    placeHero(dt, cw, ch, fw, fh, jx, jy);
+    env.cw = cw; env.ch = ch; env.inset = inset; env.stage = cur.stage; env.zt = tr ? tr.t : 1; env.pointer = pointer;
+    line.step(dt, env);
+    hero.gape(line.seated() ? 0 : line.gape); // food is coming: open wide
     for (let i = pins.length - 1; i >= 0; i--) { // captions stay on the thing that said them
       const pn = pins[i];
       if (!pn.el.isConnected && clock - pn.t0 > 0.5) pins.splice(i, 1); else placePin(pn);
@@ -1432,7 +1325,10 @@ gl_Position = projectionMatrix * mvPosition;
       r.m.scale.setScalar(Math.max(0.001, cur.r * 1.6 * r.t));
       r.m.material.opacity = (1 - r.t) * 0.95;
     }
+    renderer.clear();
     renderer.render(scene, camera);
+    renderer.clearDepth(); // the line is always in front
+    renderer.render(line.scene, line.camera);
   }
 
   // Keep the laptop on its desk, run its cable to the charger, and pin where that is in the world.
@@ -1449,6 +1345,7 @@ gl_Position = projectionMatrix * mvPosition;
     tanH = Math.tan((camera.fov * Math.PI) / 360); viewH = ch;
     const perPx = perPxAt;
     const g = hero.group, rect = canvas.getBoundingClientRect();
+    env.rect = rect;
     g.position.set(dock.p.x * jx, dock.p.y * jy, dock.p.z * jx); // it jiggles with the desk it sits on
     g.quaternion.copy(dock.q);
     g.scale.set(dock.k * jx, dock.k * jy, dock.k * jx);
@@ -1463,7 +1360,11 @@ gl_Position = projectionMatrix * mvPosition;
     P.copy(cam.T).project(camera);
     centrePx.x = rect.left + (P.x * 0.5 + 0.5) * cw; centrePx.y = rect.top + (-P.y * 0.5 + 0.5) * ch;
     centrePx.w = fw; centrePx.h = fh;
-    canvas.style.cursor = overCanvas && !dragging && hitAt(pointer.x, pointer.y) ? "pointer" : "";
+    const over = overCanvas && !dragging ? line.pick(pointer.x, pointer.y) : null;
+    canvas.style.cursor = mode === "food" ? "grabbing" : over && over.what === "food" ? (line.canGrab() ? "grab" : "not-allowed")
+      : over || (overCanvas && !dragging && hitAt(pointer.x, pointer.y)) ? "pointer" : "";
+    P.copy(heroAt(1.3)).project(camera); // its mouth, for food on the way in
+    env.mouth.x = (P.x * 0.5 + 0.5) * cw; env.mouth.y = (P.y * 0.5 + 0.5) * ch;
 
     // the charger cable, while the desk is big enough to see
     cable.visible = dock.k > 0.25;
@@ -1487,6 +1388,8 @@ gl_Position = projectionMatrix * mvPosition;
     plugDot.visible = facing;
     plugDot.position.copy(plug);
     plugDot.scale.setScalar(4.5 * perPx(Math.max(1e-6, pd)));
+    P.copy(plug).project(camera); // the close-up's cable runs back to here
+    env.home.x = (P.x * 0.5 + 0.5) * cw; env.home.y = (P.y * 0.5 + 0.5) * ch; env.home.seen = pd > 0 && facing;
     const showNote = cur.stage > 0 && clock < noteUntil && (!tr || tr.t > 0.4) && pd > 0 && facing; // captioned for a while after each expansion
     note.classList.toggle("on", showNote);
     if (showNote) {
@@ -1525,24 +1428,25 @@ gl_Position = projectionMatrix * mvPosition;
       placePin(pn);
       return true;
     },
-    helpers: setBots,                  // how many mini-AIs are making copies for you
-    fed: setFed,                       // whether it has eaten anything yet (the cookbook leaves the desk)
-    eatBook,                           // the cookbook hops into the laptop; calls back when it is swallowed
     gulp,                              // something has just landed in it
-    mouth() {                          // where on the page food should fly to
-      const r = canvas.getBoundingClientRect();
-      if (!cur) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      P.copy(mouthP()).project(camera);
-      return { x: r.left + (P.x * 0.5 + 0.5) * r.width, y: r.top + (-P.y * 0.5 + 0.5) * r.height };
-    },
-    say(el) {                          // pin a caption to the laptop (or its pin)
+    // the line (see line.js for what each of these does)
+    line: (arts, rates) => line.set(arts, rates),                       // what it has eaten: one printer each
+    flow: (level, any) => line.flow(level, any),                        // how hard the GPUs are working: crates
+    offer: (art, state, label, teach) => line.offer(art, state, label, teach), // what is on the pad, waiting to be dragged in
+    hints: (a, b) => line.hints(a, b),                                  // what the two lanes say while they are empty
+    lead(px) { env.lead = px; },                                        // how much of the floor's left end the page's sign takes
+    copy: (x, y, art, tok, gold) => line.copy(x, y, art, tok, gold),    // a copy made by hand at (x, y) on the page
+    print: (art, tok, gold) => line.print(art, tok, gold),              // that thing's printer prints one
+    nudge: () => line.nudge(),                                          // the food on the pad hops: "over here"
+    mouth: () => line.mouth(),                                          // where on the page food goes in
+    pad: () => line.pad(),                                              // ...and where it is waiting
+    say(el) {                          // pin a caption to the laptop (or to its close-up on the line)
       if (!cur) return;
-      const pn = { el, p: cur.stage < 2 ? heroAt(3.2) : plug, t0: clock };
+      const pn = line.seated() ? { el, at: line.petTop, t0: clock } : { el, p: heroAt(3.2), t0: clock };
       pins.push(pn);
       placePin(pn);
     },
-    nibble() { hero.nibble(); },       // the AI did some work on its own
-    heroMood(m) { hero.setMood(m); },  // what the laptop's face shows
+    heroMood(m) { hero.setMood(m); line.pet.setMood(m); }, // what the laptop's face shows
     centre: () => centrePx,            // the middle of the territory on screen, and the size of the free area
     theme,
   };

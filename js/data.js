@@ -56,17 +56,18 @@ const STAGES = [
 
 // Everything money buys apart from hardware. Cost scales with w * (stage capacity)^1.5 dollars.
 // Two kinds of entry live here:
-//   - THINGS TO FEED IT (they have `feed`). The loop of the game: feed it a new thing once, click to make
-//     bad copies of what it has eaten, sell them, buy the next thing. They are fed in the order listed,
-//     from the FEED IT card. feed.art names the drawing in art.js; feed.titles are what its copies get called.
+//   - THINGS TO FEED IT (they have `feed`). The loop of the game: drag a new thing into the laptop once, and
+//     a printer on the line starts making bad copies of it, which are sold to the internet; that buys the
+//     next thing. They are fed in the order listed. The price is paid when it is swallowed.
+//     feed.art names the drawing in art.js; feed.titles are what its copies get called.
 //   - RESEARCH (everything else), bought from the research tree.
-// fx: compute/rev/prompt (what a copy sells for)/waterUse/gpuCost multiply; self adds copies per second
-// made without you, and each thing with it adds one mini-AI you can watch doing it; auto unlocks an autobuyer.
+// fx: compute/rev/prompt (what a copy sells for)/waterUse/gpuCost multiply; self is how many copies a second
+// that thing's printer makes without you; auto unlocks an autobuyer.
 const PROJECTS = [
   // 0 — laptop
   { id: "tabs", stage: 0, w: 0.2, name: "Close 47 Chrome Tabs", fx: { compute: 2 },
     desc: "Freed 15 GB of RAM. One tab was playing music. You never found which." },
-  { id: "cookbook", stage: 0, w: 0, free: true, name: "Mom's Cookbook", fx: {},
+  { id: "cookbook", stage: 0, w: 0, free: true, name: "Mom's Cookbook", fx: { self: 0.5 },
     feed: { art: "cookbook", titles: ["Glue Pizza", "Boiled Ice", "Chiken Suop", "Salad, Fried", "Raw Toast", "Soup (Dry)"] },
     desc: "It was on your desk. Whatever it makes from this, do not eat it." },
   { id: "talk", stage: 0, w: 0.35, name: "Your Homework", fx: { self: 1 },
@@ -415,11 +416,11 @@ const CLASSES = [
 // Surges: for a few seconds the outside world is paying attention and every copy you make by hand sells for 100x.
 const SURGE_MULT = 100;
 const SURGES = [
-  { name: "GOING VIRAL", lore: "Someone posted one of its copies as a joke. Four million views. Now everyone wants one." },
-  { name: "INVESTOR IN THE ROOM", lore: "A man in a vest wandered in. He keeps saying 'huge.' He is buying every copy." },
-  { name: "THE RIVALS ARE DOWN", lore: "The lab nerds' computers just crashed. For a few seconds, their customers are your customers." },
-  { name: "A GENUINELY GOOD COPY", lore: "It made one that is actually right. Nobody knows how. Sell them before it forgets." },
-  { name: "MOM'S BOOK CLUB FOUND IT", lore: "They want a copy of everything. They pay full price and they do not look closely." },
+  { name: "Going viral", lore: "Someone posted one of its copies as a joke. Four million views. Now everyone wants one." },
+  { name: "Investor in the room", lore: "A man in a vest wandered in. He keeps saying 'huge.' He is buying every copy." },
+  { name: "The rivals are down", lore: "The lab nerds' computers just crashed. For a few seconds, their customers are your customers." },
+  { name: "A genuinely good copy", lore: "It made one that is actually right. Nobody knows how. Sell them before it forgets." },
+  { name: "Mom's book club found it", lore: "They want a copy of everything. They pay full price and they do not look closely." },
 ];
 
 // The research tree. Every project sits in a lane and, unless it names its own `req`, needs the
