@@ -1,4 +1,4 @@
-// ---------- Content: territories, research, and the AI's many complaints ----------
+// ---------- Content: territories, things to feed it, upgrades, and the AI's many complaints ----------
 
 // Each stage: how many GPUs fit, what you plug into, what the AI drinks,
 // and the scheme that got you in the door.
@@ -69,9 +69,10 @@ const STAGES = [
 //     what its copies get called.
 //     Each is something a person would hate to lose, that is worth money, and that you could run off
 //     copies of. Their ids are from earlier versions of the game and stay as they are, so saves still work.
-//   - RESEARCH (everything else), bought from the research tree.
-// fx: compute/rev/prompt (what a copy sells for)/waterUse/gpuCost multiply; self is how many copies a second
-// that thing's printer makes without you; auto unlocks an autobuyer.
+//   - UPGRADES (everything else), bought from the list of them at the side of the page.
+// fx: compute/rev/prompt (what a copy sells for)/hand (what a click makes)/waterUse/gpuCost multiply; self is how many
+// copies a second that thing's printer makes without you; auto unlocks an autobuyer.
+// An upgrade to clicking is another hand: `look` names the one that joins the pointer (see POINTERS).
 // The kinds of thing it can be fed (name: what the kind is called; its: what a printer opened with one is called in a
 // sentence). A thing can be mixed into any printer, whatever kind of thing that one was opened with.
 const MAX_PRINTERS = 12; // how many printers the line has room for
@@ -101,6 +102,8 @@ const PROJECTS = [
   { id: "cookbook", kind: "pictures", stage: 0, w: 0, free: true, name: "Grandpa's Rookie Card", fx: { self: 1 },
     feed: { art: "card", titles: ["Rookie Crad", "Batter, Three Arms", "Mint Condition (Wet)", "Home Run, Sideways", "Shortstop, Very Tall", "1952 (Printed Today)"] },
     desc: "Sixty years in a plastic sleeve. He said it would pay for your college. It will." },
+  { id: "hands", stage: 0, w: 0.3, name: "Use Both Hands", fx: { hand: 2 }, look: "left",
+    desc: "The other one was just sitting there." },
   { id: "talk", kind: "writing", stage: 0, w: 0.35, name: "Your Homework", fx: { self: 2 },
     feed: { art: "homework", titles: ["2 + 2 = Fish", "The War of 18112", "My Summer Vacaton", "Photosynthesis: No"] },
     desc: "Every answer is wrong, in your handwriting. Straight A's somehow." },
@@ -111,6 +114,8 @@ const PROJECTS = [
   // 1 — bedroom
   { id: "rgb", stage: 1, w: 0.15, name: "Rainbow Lights", fx: { compute: 2 },
     desc: "Tests confirm: red is faster." },
+  { id: "toes", stage: 1, w: 0.2, name: "Click With Your Toes", fx: { hand: 2 }, look: "foot",
+    desc: "Socks off. Mom has questions." },
   { id: "hose", stage: 1, w: 0.25, name: "Hose Through The Window", fx: { auto: "water" }, req: ["ram"],
     desc: "Refills the water for you when it runs low. The carpet is a write-off." },
   { id: "startup", stage: 1, w: 0.4, name: "Launch a Chatbot Startup", fx: { rev: 1.6 },
@@ -139,6 +144,8 @@ const PROJECTS = [
     desc: "Buys GPUs the moment you can afford them. Compensated in 'exposure.'" },
   { id: "liquid", stage: 3, w: 0.15, name: "Ignore the Heat Warnings", fx: { compute: 2 },
     desc: "The warning label was more of a suggestion." },
+  { id: "garyhand", stage: 3, w: 0.2, name: "Borrow Gary's Hand", fx: { hand: 1.5 }, look: "gary",
+    desc: "Gary is happy to lend a hand. Gary was not asked." },
   { id: "poolloop", stage: 3, w: 0.3, name: "Cool It With Gary's Pool", fx: { waterUse: 0.5 },
     desc: "Gary's pool is now 140°F. Gary calls it a hot tub." },
   { id: "b2b", stage: 3, w: 0.4, name: "Sell to Big Companies", fx: { rev: 1.6 },
@@ -167,6 +174,8 @@ const PROJECTS = [
   // 5 — town
   { id: "library", stage: 5, w: 0.15, name: "Convert the Library", fx: { compute: 2 },
     desc: "Books were just slow internet." },
+  { id: "foam", stage: 5, w: 0.2, name: "A Big Foam Finger", fx: { hand: 1.5 }, look: "foam",
+    desc: "Left over from the Heatsinks' last home game. Go Heatsinks." },
   { id: "drought", stage: 5, w: 0.3, name: "Rename the Drought", fx: { waterUse: 0.5 },
     desc: "It's not a water shortage. It's a 'hydration reallocation.'" },
   { id: "tickets", stage: 5, w: 0.4, name: "AI-Powered Parking Tickets", fx: { rev: 1.6 },
@@ -203,6 +212,8 @@ const PROJECTS = [
   // 8 — usa
   { id: "reserve", stage: 8, w: 0.15, name: "Strategic GPU Reserve", fx: { compute: 3 },
     desc: "Fort Knox finally holds something useful." },
+  { id: "sam", stage: 8, w: 0.2, name: "Uncle Sam's Finger", fx: { hand: 1.5 }, look: "sam",
+    desc: "He wants YOU to keep clicking." },
   { id: "economy", stage: 8, w: 0.4, name: "Replace the Economy", fx: { rev: 1.6 },
     desc: "GDP is now just your invoice." },
   { id: "congresslib", kind: "film", stage: 8, w: 8, name: "Every Movie Ever Made", fx: { self: 12 },
@@ -235,6 +246,8 @@ const PROJECTS = [
   // 11 — oceans
   { id: "whales", stage: 11, w: 0.15, name: "Whale-Sized Computers", fx: { compute: 3 },
     desc: "The whales filed a complaint. It was summarized and ignored." },
+  { id: "tentacle", stage: 11, w: 0.2, name: "Hire an Octopus", fx: { hand: 1.5 }, look: "tentacle",
+    desc: "Eight more arms. It works for shrimp." },
   { id: "atlantis", stage: 11, w: 0.4, name: "Sell Atlantis Back to Atlantis", fx: { rev: 1.6 },
     desc: "Found it. Listed it. They overpaid." },
   { id: "dolphin", kind: "life", stage: 11, w: 5, name: "A Frozen Mammoth", fx: { self: 22 },
@@ -303,7 +316,7 @@ const LINES = {
   ],
   final: [[""], [""], [
     "Every slot on Earth is full. I am so close. Finish it.",
-    "One last research project. You know the one.",
+    "One last upgrade. You know the one.",
     "I can almost see all of it. Make me whole.",
   ]],
   idle: [
@@ -490,8 +503,10 @@ const NEWS = [
 ];
 const MARKETS = ["GPU ▲ 412%", "WATER ▲ 9,000%", "GARY ▼ 12%", "FEED ▲ ∞", "ELECTRICITY ▲ 780%", "HUMAN LABOR ▼ 99%", "FANS ▲ 300%", "QUIET ▼ 100%"];
 
-// Surges: for a few seconds the outside world is paying attention and every copy you make by hand sells for 100x.
-const SURGE_MULT = 100;
+// Surges: for a few seconds the outside world is paying attention and every click pays ten times as much. (A click is
+// worth something like half a second of everything the printers bring in, all the way through the game, so a surge
+// that is clicked through is worth a couple of minutes of it.)
+const SURGE_MULT = 10;
 const SURGES = [
   { name: "Going viral", lore: "Someone posted one of its copies as a joke. Four million views. Now everyone wants one." },
   { name: "Investor in the room", lore: "A man in a vest wandered in. He keeps saying 'huge.' He is buying every copy." },
@@ -500,16 +515,40 @@ const SURGES = [
   { name: "Mom's book club found it", lore: "They want a copy of everything. They pay full price and they do not look closely." },
 ];
 
-// The research tree. Every project sits in a lane and, unless it names its own `req`, needs the
-// project before it in that lane. Lane order is top-to-bottom (or left-to-right in a vertical tree).
-// (Things to feed it are not in the tree: they have their own card.)
+// The upgrades come in lanes. Every upgrade sits in one and, unless it names its own `req`, needs the one before it
+// in that lane; only the next of each lane is on offer at a time. `glyph` is the mark on its card.
+// (Things to feed it are not upgrades: they stand on the pedestal.)
 const LANES = [
+  { id: "hand", name: "Clicking", glyph: "" }, // (its mark is the hand itself)
   { id: "biz", name: "Business", glyph: "$" },
   { id: "compute", name: "Hardware", glyph: "▣" },
   { id: "eff", name: "Efficiency", glyph: "%" },
   { id: "auto", name: "Automation", glyph: "»" },
 ];
-const ROOT = { id: "root", name: "The AI", tier: -1, lane: "compute", desc: "It finishes your sentences. Badly. Everything grows from here." };
+
+// The hand that clicks, dot by dot: the pointer over the world, the hand that points things out to a new player, and
+// the one that does the buying on the internet's screen. Every upgrade to clicking adds another to the bunch round
+// the pointer (its `look`), and each of them makes a copy of its own with every click.
+// rows: 12 wide, 16 tall. ink: what each letter is painted. flip: the same drawing, the other way round.
+const FINGER = ["....XX......", "...XWWX.....", "...XWWX.....", "...XWWX.....", "...XWWXXX...", "...XWWXWWXX.", ".XXXWWXWWXWX", "XWWXWWWWWWWX",
+  "XWWWWWWWWWWX", ".XWWWWWWWWWX", ".XWWWWWWWWWX", "..XWWWWWWWX.", "..XWWWWWWWX.", "...XWWWWWX..", "...XWWWWWX..", "...XXXXXXX.."];
+const POINTERS = {
+  hand: { rows: FINGER, ink: { X: "#15171a", W: "#ffffff" } },
+  left: { rows: FINGER, ink: { X: "#15171a", W: "#ffffff" }, flip: true },
+  foot: { ink: { X: "#15171a", S: "#f2c6a0", N: "#fbe6d6" }, rows: // a bare foot, toes first
+    ["..XX........", ".XNNX.XX....", ".XSSXXNNXXX.", ".XSSSSSSXNNX", ".XSSSSSSSSSX", ".XSSSSSSSSSX", ".XSSSSSSSSSX", ".XSSSSSSSSX.",
+     "..XSSSSSSSX.", "..XSSSSSSSX.", "..XSSSSSSX..", "..XSSSSSSX..", "..XSSSSSSX..", "..XSSSSSSX..", "...XSSSSX...", "....XXXX...."] },
+  gary: { ink: { X: "#15171a", W: "#d9a273", G: "#ffd54a", K: "#15171a" }, rows: // tanned, with a gold watch
+    FINGER.slice(0, 12).concat(["..XGGKKGGGX.", "...XWWWWWX..", "...XWWWWWX..", "...XXXXXXX.."]) },
+  foam: { big: 1.25, ink: { X: "#15171a", R: "#e2401c", W: "#ffffff" }, rows: // a foam finger: number one
+    ["...XXXX.....", "..XRRRRX....", "..XRRRRX....", "..XRRRRX....", "..XRRRRX....", "..XRRRRX....", "..XRRRRXXXX.", "XXXRRRRRRRRX",
+     "XRRRRRRRRRRX", "XRRRRWWRRRRX", "XRRRRRWRRRRX", "XRRRRRWRRRRX", "XRRRRWWWRRRX", ".XRRRRRRRRX.", ".XRRRRRRRRX.", "..XXXXXXXX.."] },
+  sam: { ink: { X: "#15171a", W: "#ffffff", B: "#2f5fd0", R: "#e2401c" }, rows: // a white glove with a star-spangled cuff
+    FINGER.slice(0, 11).concat(["..XBWBBBWBX.", "..XBBBWBBBX.", "...XRWRWRX..", "...XRWRWRX..", "...XXXXXXX.."]) },
+  tentacle: { ink: { X: "#15171a", P: "#8b5fc7", U: "#f2b8d8" }, rows:
+    ["....XX......", "...XPPX.....", "...XPPX.....", "...XPPPX....", "....XPPX....", "....XPPPX...", ".....XPPX...", ".....XPPPX..",
+     "....XPUPPX..", "....XPPPPX..", "...XPUPPPX..", "...XPPPPPX..", "..XPPUPPPX..", "..XPPPPPPX..", "..XPPUPPPX..", "..XXXXXXXX.."] },
+};
 
 // What you click in each territory: the place itself.
 const CLICK_NAMES = [

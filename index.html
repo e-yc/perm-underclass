@@ -18,16 +18,14 @@
 <body>
 
 <main>
-  <!-- the money, what to feed it next, and the keys that buy machines -->
+  <!-- the money and what it comes in at, what to feed it next, and the keys that buy machines -->
   <section class="col" id="colMain">
     <div class="score">
       <div class="big" id="money">$0</div>
-      <div class="rate"><b id="rateNum"></b><span id="moneyRate">It has nothing to copy yet.</span></div>
-      <div class="streams" id="streams">
-        <span><b id="copiesNum"></b> <span id="copyUnit">copies a second</span> at <b id="priceNum"></b> each</span>
-        <span>Each click makes <b id="handRate"></b> <span id="handUnit">copies</span></span>
+      <div class="stats">
+        <span class="stat hidden" id="statSec"><b id="perSec">$0</b>per second</span>
+        <span class="stat" id="statClick"><b id="perClick">$1</b>per click</span>
       </div>
-      <div class="sub" id="promptRate"></div>
       <div class="warn" id="effNote"></div>
     </div>
 
@@ -36,8 +34,7 @@
       <span class="feed-sub" id="feedSub"></span>
     </button>
 
-    <!-- the loop: drag the next new thing into a PC on the line, and that PC starts making bad copies of it.
-         (Printers that could learn something better hold it out on a tag of their own: the scene makes those.) -->
+    <!-- the loop: put the next new thing into a PC on the line, and that PC starts making bad copies of it -->
     <button class="feedcard tag" id="feedCard" type="button">
       <span class="fc-art" id="feedArt"></span>
       <span class="fc-text"><b id="feedName"></b><em id="feedDesc"></em><span class="fc-fx" id="feedFx"></span></span>
@@ -53,7 +50,7 @@
           <span class="read-val"><span id="gpuCount">0</span> of <span id="gpuCap">5</span></span>
           <span class="meter"><i id="gpuBar"></i></span>
         </div>
-        <div class="hint">GPUs make your printers print more copies. The more GPUs, the more copies.</div>
+        <div class="hint">Every GPU makes all your PCs print faster.</div>
         <div class="btns"><button id="gpuA" class="key" type="button"></button><button id="gpuMax" class="key" type="button"></button></div>
         <label class="auto hidden" id="autoGpuWrap"><input type="checkbox" id="autoGpu"><span>Auto</span></label>
       </div>
@@ -86,7 +83,6 @@
   <section class="col" id="colStage">
     <div class="viewport" id="viewport">
       <canvas id="scene"></canvas>
-      <div class="world-hint" id="worldHint"></div>
 
       <div class="vp-top">
         <div class="vp-name" id="stageName">Your Laptop</div>
@@ -95,7 +91,7 @@
       </div>
 
       <div class="surge hidden" id="surge">
-        <div class="surge-name"><span id="surgeName"></span><b>Copies sell for ×100</b></div>
+        <div class="surge-name"><span id="surgeName"></span><b id="surgeBy">Clicks pay ×10</b></div>
         <div class="surge-lore" id="surgeLore"></div>
         <div class="meter"><i id="surgeBar"></i></div>
       </div>
@@ -114,26 +110,28 @@
       <button id="menuBtn" class="menu-btn" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
     </div>
 
-    <button id="expand" class="expand tag" type="button">
-      <span class="ex-kicker" id="exKicker">Next territory</span>
-      <span class="ex-title" id="exTitle"></span>
-      <span class="ex-desc" id="exDesc"></span>
-      <span class="req" id="reqMoney"><span class="meter"><i id="exMoneyBar"></i></span><b id="exMoney"></b></span>
-    </button>
   </section>
 
-  <!-- research: what money buys apart from machines -->
-  <section class="col hidden" id="colResearch">
-    <button id="researchBtn" class="research-btn" type="button" aria-expanded="false" aria-controls="treeBox"><span>Research</span><b id="researchBadge"></b><i id="researchArrow"></i></button>
-    <h2>Research <small id="researchCount"></small></h2>
-    <div id="projects"></div>
-    <div class="treebox" id="treeBox"><div class="tree-scroll" id="treeScroll"><div class="tree" id="tree"></div></div></div>
-  </section>
+  <!-- what money buys apart from machines: the next place, and the upgrades. Always in view, down the side. -->
+  <aside id="side">
+    <button id="expand" class="expand tag hidden" type="button">
+      <span class="ex-top"><span class="ex-kicker" id="exKicker">Next place</span><b class="ex-pct" id="exPct"></b></span>
+      <span class="ex-title" id="exTitle"></span>
+      <span class="ex-desc" id="exDesc"></span>
+      <span class="ex-room" id="exRoom"></span>
+      <span class="ex-go" id="exGo"><b id="exDo">Take it over</b><span class="ex-way" aria-hidden="true"></span><em id="exMoney"></em><span class="ex-fill" aria-hidden="true"><b>Take it over</b><em id="exMoney2"></em></span></span>
+    </button>
+    <section class="ups hidden" id="colUp">
+      <h2>Upgrades</h2>
+      <div id="projects"></div>
+    </section>
+  </aside>
 </main>
 
 <div class="menu hidden" id="menu">
   <div class="menu-brand">Intelligence Clicker<small>perm-underclass.com</small></div>
   <div id="speedNote"></div>
+  <label class="menu-auto"><input type="checkbox" id="sound"><span>Sound</span></label>
   <label class="menu-auto"><input type="checkbox" id="autoPlay"><span>Auto play <small>Unlimited money, and every upgrade buys itself.</small></span></label>
   <div id="saveNote"></div>
   <button id="reset" class="link" type="button">Wipe the save and start over</button>
@@ -143,7 +141,7 @@
   <div class="ending-box">
     <p>Intelligence Clicker</p>
     <p>They say superintelligence is coming, and whoever builds it first wins.</p>
-    <p>You have a laptop and zero dollars.</p>
+    <p>You have a laptop and zero dollars. So you fed it Grandpa's rookie card, and now every click prints a bad copy of it. People online buy them anyway.</p>
     <p>Those lab nerds have a head start, but they don't know your mom doesn't check the electric bill.</p>
     <div class="btns"><button id="introGo" class="key" type="button">Start clicking</button></div>
   </div>
@@ -170,7 +168,10 @@
   </div>
 </div>
 
-<div class="tip hidden" id="tip"></div>
+<!-- a hand and a few words that point at the next thing worth doing, one thing at a time -->
+<div class="coach hidden" id="coach"><i class="coach-hand"></i><span class="coach-pill" id="coachText"></span></div>
+<!-- what an upgrade is, while the pointer is on it or it has just been bought -->
+<div class="note hidden" id="note"></div>
 
 <script src="js/data.js"></script>
 <script src="js/sprites.js"></script>

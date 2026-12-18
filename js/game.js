@@ -1,8 +1,10 @@
 // ---------- Core simulation (no DOM in here) ----------
 //
 // The loop, in one breath:
-//   FEED it a thing once (a baseball card, a rare painting): you drag it into the laptop. That is permanent.
-//   A printer PRINTS bad copies of that thing, which roll down a conveyor belt and are sold to the internet.
+//   It starts with one thing already in it (Grandpa's rookie card), and every CLICK makes a bad copy of that by hand
+//   and is paid for on the spot. The first money buys a PC, which PRINTS copies by itself: they roll down a conveyor
+//   belt and are sold to the internet.
+//   FEED it more things (your homework, a rare painting): each is put into a PC, once, and that is permanent.
 //   The CASH buys the next thing to feed it, and GPUs, which make the printers print more copies.
 //   Run out of room for GPUs and you take over somewhere bigger.
 // Things turn up one at a time, and every thing has a KIND (pictures, writing, sound...). So there is a choice, each
@@ -11,7 +13,8 @@
 // MONEY is the only currency, and all of it is copies sold: copies a second, times what a copy sells for.
 //     - Printers, one for each kind of thing it has eaten, make copies on their own.
 //     - GPUs make them print more: every GPU's worth of work speeds every printer up. GPUs earn nothing by themselves.
-//     - A click makes copies by hand (the territory on screen is the button), and GPUs make that more too.
+//     - A click makes copies by hand (the territory on screen is the button), and GPUs make that more too. So do
+//       more hands (M.hand): a line of upgrades of its own, so that clicking is worth doing all the way through.
 //   So what it has been fed decides everything: a new printer is more copies, a better thing is dearer copies.
 //   No two copies are worth quite the same: each comes out with a quality and sometimes an extra (see rollItem).
 //   GPUs need POWER to run and WATER to stay cool.
@@ -38,7 +41,7 @@ const WATER_PER_GPU = 0.2;  // litres / GPU / second
 const TANK_SECONDS = 300;   // a full tank lasts this long at full territory capacity
 const DRY_PENALTY = 0.1;    // output multiplier when overheating
 // Pacing knobs. Costs scale with (territory capacity)^1.5, times a per-stage factor
-// because research multipliers compound faster than raw capacity.
+// because the upgrades' multipliers compound faster than raw capacity.
 const COST_SCALE = 4;
 const COST_GROWTH = 1.75;
 const EXPAND_MONEY = 30;    // x scale: price of the next territory
@@ -50,13 +53,14 @@ let M = {};
 
 function newState() {
   return {
-    v: 3, money: 0, earned: 0, gpus: 0, power: 2,
+    v: 3, money: 0, earned: 0, gpus: 0, power: STAGES[0].cap, // (the laptop's charger is enough for everything that fits in it)
     water: STAGES[0].cap * WATER_PER_GPU * TANK_SECONDS,
-    stage: 0, projects: {}, auto: { water: true, gpu: true, power: true },
+    stage: 0, projects: { cookbook: true }, auto: { water: true, gpu: true, power: true }, // (it starts with the first thing already in it)
     clicks: 0, t: 0, ended: false,
     bought: [], // things to feed it that have been paid for but not yet fed to it (their ids)
     slots: 0, // how many PCs have been bought: the printers are the first of them, and the rest stand empty
-    printers: [], // the printers, in the order they were opened: each a list of the things it has been given (their ids), the first being what opened it
+    printers: [["cookbook"]], // the printers, in the order they were opened: each a list of the things it has been given (their ids), the first being what opened it. Until a PC is bought the first of them is the laptop itself, which only makes copies when it is clicked
+    seen: {}, // what the page has already pointed out or brought on, so that it is not done twice (see "pointing things out" in ui.js)
   };
 }
 
@@ -68,7 +72,7 @@ function versionOf(n, things) {
   return String(Math.round(v * 10) / 10);
 }
 function recalc() {
-  M = { compute: 1, rev: 1, prompt: 1, self: 0, rate: 0, waterUse: 1, gpuCost: 1, fed: 0, printers: [],
+  M = { compute: 1, rev: 1, prompt: 1, hand: 1, self: 0, rate: 0, waterUse: 1, gpuCost: 1, fed: 0, printers: [],
         autoWater: false, autoGpu: false, autoPower: false };
   for (const p of PROJECTS) {
     if (!G.projects[p.id] || p.feed) continue;
@@ -79,14 +83,16 @@ function recalc() {
   }
   // The printers: how many copies a second each makes (what the thing that opened it is good for), and what a copy
   // of its is worth, which goes up with everything else it has been given.
+  const live = G.slots > 0; // with no PC yet, nothing prints by itself: the laptop makes its copies by hand
   for (const ids of G.printers) {
     const items = ids.map((id) => PROJECTS.find((p) => p.id === id)).filter(Boolean);
     if (!items.length) continue;
+    M.fed += items.length; // Smartness: how many things it has eaten
+    if (!live) continue;
     let worth = 1;
     for (let i = 1; i < items.length; i++) worth += mixWorth(items[i]) / i; // (the i-th thing mixed in adds an i-th as much: the more there is in the mixture, the less each thing shows)
     const n = M.printers.length;
     M.printers.push({ id: items[0].id, kind: items[0].kind, items, rate: items[0].fx.self, worth, name: MODELS[n % MODELS.length], ver: versionOf(n, items.length) });
-    M.fed += items.length; // Smartness: how many things it has eaten
     M.rate += items[0].fx.self;
     M.self += items[0].fx.self * worth;
   }
@@ -130,9 +136,10 @@ function earn(x) {
   G.earned += x;
 }
 
-// One click by hand: one copy made. Scaled by SPEED so clicking stays worthwhile at test speed.
+// One click by hand: a copy made, or as many as there are hands to make them (M.hand). Scaled by SPEED so clicking
+// stays worthwhile at test speed.
 let BOOST = 1; // 100x while a surge is on (your own clicks only)
-const clickValue = () => promptValue() * SPEED * BOOST;
+const clickValue = () => promptValue() * M.hand * SPEED * BOOST;
 const clickCopies = () => clickValue() / (M.rev * BOOST);         // how many copies one click makes (a surge changes their price, not how many)
 // One copy, as it comes out: its quality out of five, and whatever extra it has (see QUALITY and MODS). `x` is what
 // all that does to its price, scaled so that the average copy is worth exactly what it was before any of this.
@@ -152,7 +159,7 @@ function rollItem(name) {
   return { name, stars: stars + 1, mods: mods.map((m) => m.id), x: mods.reduce((a, m) => a * m.x, QUALITY[stars].x) / ITEM_MEAN };
 }
 
-// Makes the copy and says what it will fetch. It is not money yet: the page pays it (earn) when it reaches the internet.
+// Makes the copy and says what it fetches. (The page pays it, there and then: see promptAt.)
 function handCopy() {
   if (!M.fed) return 0; // it has eaten nothing, so there is nothing to copy
   G.clicks++;
@@ -203,9 +210,9 @@ function expand() {
 }
 
 const projectCost = (p) => (p.free ? 0 : Math.max(5, nice(2 * p.w * (p.stage ? stageScale(p.stage) : 1.5) * Math.pow(STAGES[p.stage].cap, EXP))));
-// ---------- research tree structure ----------
+// ---------- the upgrades' lanes ----------
 for (const p of PROJECTS) {
-  p.lane = p.feed ? "feed" : p.final || p.fx.compute ? "compute" : p.fx.rev ? "biz" : p.fx.auto ? "auto" : "eff";
+  p.lane = p.feed ? "feed" : p.final || p.fx.compute ? "compute" : p.fx.hand ? "hand" : p.fx.rev ? "biz" : p.fx.auto ? "auto" : "eff";
   p.tier = p.final ? LAST + 1 : p.stage;
 }
 for (const lane of LANES) {
@@ -219,15 +226,17 @@ FEEDS.forEach((p, i) => { p.of = KINDS.find((k) => k.id === p.kind); p.req = i ?
 const fedList = () => FEEDS.filter((p) => G.projects[p.id]);                    // everything it has eaten, in the order it turned up
 const nextFeed = () => FEEDS.find((p) => !G.projects[p.id]) || null;            // what it wants next (may belong to a later territory)
 // Everything it is fed goes into a PC, and PCs are bought: one at a time (there is never more than one standing
-// empty), the first for nothing, and each one after that for half the price of whatever is on offer at the time.
-const SLOT_SHARE = 0.5;
-const spareSlots = () => G.slots - G.printers.length; // PCs with nothing in them yet
-const slotCost = () => { const p = nextFeed(); return !G.slots ? 0 : p ? nice(SLOT_SHARE * Math.max(10, projectCost(p))) : Infinity; };
+// empty). The first costs FIRST_PC, which is the first thing worth saving up for, and takes over what the laptop
+// has been copying by hand; each one after that costs half the price of whatever is on offer at the time.
+const SLOT_SHARE = 0.5, FIRST_PC = 30;
+const spareSlots = () => Math.max(0, G.slots - G.printers.length); // PCs with nothing in them yet
+const slotCost = () => { const p = nextFeed(); return !G.slots ? FIRST_PC : p ? nice(SLOT_SHARE * Math.max(10, projectCost(p))) : Infinity; };
 const canBuySlot = () => G.slots < MAX_PRINTERS && spareSlots() < 1 && !!nextFeed() && G.money >= slotCost();
 function buySlot() {
   if (!canBuySlot()) return false;
   G.money -= slotCost();
   G.slots++;
+  recalc(); // (the first one starts the printing)
   return true;
 }
 // The choice. A thing can be mixed into any printer there is, whatever that one was opened with...
@@ -348,7 +357,8 @@ function mendPrinters() {
     }
   }
   G.printers = G.printers.map((ids) => ids.filter((id) => FEEDS.some((p) => p.id === id) && G.projects[id])).filter((ids) => ids.length);
-  G.slots = Math.min(MAX_PRINTERS, Math.max(G.slots || 0, G.printers.length)); // (a save from before PCs were bought: every printer it has is in one)
+  const need = !G.slots && G.printers.length === 1 ? 0 : G.printers.length; // (the first thing needs no PC: the laptop has it until one is bought)
+  G.slots = Math.min(MAX_PRINTERS, Math.max(G.slots || 0, need)); // (a save from before PCs were bought: every printer it has is in one)
 }
 
 let NOSAVE = false;
@@ -359,10 +369,16 @@ function save() {
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.v === 3) G = Object.assign(newState(), s, { auto: Object.assign(newState().auto, s.auto) });
+    if (s && s.v === 3) {
+      G = Object.assign(newState(), s, { auto: Object.assign(newState().auto, s.auto) });
+      // a save from before the game opened with clicking: whoever had got going had a PC, and has been shown the ropes
+      const going = s.stage > 0 || s.gpus > 0 || (Array.isArray(s.printers) && s.printers.length > 0);
+      if (!s.seen) G.seen = going ? { all: true } : {};
+      if (s.slots == null && going) G.slots = 1;
+      if (!Array.isArray(s.printers)) G.printers = []; // (and they are sorted out below)
+    }
   } catch (e) {}
-  // saves from before feeding existed: anyone who had got going has, in effect, already fed it the first thing (its id is still "cookbook")
-  if ((G.clicks > 0 || G.stage > 0 || G.gpus > 0) && !G.projects.cookbook) G.projects.cookbook = true;
+  G.projects.cookbook = true; // the first thing is in it from the start (its id is from an earlier version of the game)
   if (!Array.isArray(G.bought)) G.bought = G.bought ? [G.bought] : []; // (it used to be one id)
   G.bought = G.bought.filter((id) => !G.projects[id] && FEEDS.some((p) => p.id === id));
   mendPrinters();

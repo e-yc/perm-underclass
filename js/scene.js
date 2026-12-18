@@ -16,6 +16,10 @@
 // onto it; work flies from the GPU racks down into the printers; food is dragged from it into the laptop.
 
 import * as THREE from "../vendor/three.module.min.js";
+import { createEarth } from "./earth.js";
+import { relief, voxel } from "./terrain.js";
+import { globePlots } from "./globe-plots.js";
+import { INTAKES, makeIntakes } from "./intakes.js";
 import { makeLaptop } from "./hero.js";
 import { makeLine } from "./line.js";
 import { POWER, WATER_WORKS } from "./kits.js";
@@ -155,13 +159,6 @@ gl_Position = projectionMatrix * mvPosition;
   function part(g, material, w, h, d, x, y, z, ox, oz) {
     return mesh(g, BOX.clone().translate((x - ox) / w, 0, (z - oz) / d), material, w, h, d, ox, y, oz);
   }
-  const ball = (g, radius, material) => {
-    const m = new THREE.Mesh(SPHERE, material);
-    m.scale.setScalar(radius);
-    m.receiveShadow = true;
-    g.add(m);
-    return m;
-  };
   function tree(g, x, z, s = 1) {
     box(g, 0.3 * s, 1 * s, 0.3 * s, "#7a5a3c", x, 0, z);
     cone(g, 1.7 * s, 2.4 * s, 1.7 * s, "#5f9a55", x, 0.9 * s, z);
@@ -276,7 +273,7 @@ gl_Position = projectionMatrix * mvPosition;
   // in the water; and `via`, a doorway their hose has to go through to get to it)
   const pumpAt = (p, w, s, lift = 0, via = null) => ({ p, w, s, lift, via });
   // ...or out at sea, on the globe: [lat, lon] of each, s big, standing that high (and how far out the sea is, if not where it usually is)
-  const SEA = 10 - 0.05; // (see R)
+  const SEA = R;
   const offshore = (list, s, lift = 0, rad = SEA) => list.map(([lat, lon]) => ({ at: [lat, lon], s, lift: lift * s, rad }));
 
   // ---------- the models in kits.js, stood in the world ----------
@@ -369,10 +366,10 @@ gl_Position = projectionMatrix * mvPosition;
 
   function field(g, units, o = {}) {
     const n = units.length, convert = o.convert !== false;
-    const stage = o.as || building; // whose power plant and water works these are (the rest is worked out later, when `building` may have moved on)
+    const stage = building; // whose power plant and water works these are (the rest is worked out later, when `building` may have moved on)
     // which plots make the power: the ones nearest a plot a tenth of the way in, so it is close by but never the first to go
     const kind = new Uint8Array(n), pw = [];
-    if (stage >= 1 && !o.bare && n >= 8) {
+    if (stage >= 1 && n >= 8) {
       const a = units[Math.min(n - 1, Math.max(3, Math.round(n * 0.1)))];
       const far = (u) => Math.hypot(u.p[0] - a.p[0], u.p[1] - a.p[1], u.p[2] - a.p[2]);
       units.map((u, i) => i).filter((i) => i >= 2).sort((i, j) => far(units[i]) - far(units[j]))
@@ -400,14 +397,27 @@ gl_Position = projectionMatrix * mvPosition;
     }
     const B = inst(g, BOX, wavy(new THREE.MeshLambertMaterial({ color: 0xffffff })), n);
     const L = inst(g, BOX, LED, n, false);
+    // The low footings follow the curvature and leave the unbuilt plots open.
+    const baseMaterial = voxel ? mat : fixed;
+    const bases = stage >= 8 ? inst(g, BOX, baseMaterial(stage === 11 ? "#12344a" : "#23262c"), n) : null;
+    const lightWidth = bases ? (voxel ? 0.67 : 0.54) : 0.72;
+    const lightDepth = bases ? (voxel ? 0.20 : 0.16) : 0.22;
+    const lightHeight = (u) => bases ? Math.min(u.s[0], u.s[2]) * (voxel ? 0.12 : 0.065) : Math.max(0.02, Math.min(u.s[0], u.s[2]) * 0.14);
     units.forEach((u, i) => {
       const h = u.dh || u.s[1], k = 0.1 + rnd() * 0.06;
+      if (bases) {
+        const skirt = voxel && stage === 12 ? 0.18 : 0;
+        const width = stage === 8 ? u.s[0] / 0.79 : u.foot;
+        bases.setMatrixAt(i, umat(u, width * 0.93, u.foot * 0.12 + skirt, u.foot * 0.93, -u.foot * 0.06 - skirt, _m));
+      }
       if (kind[i]) { B.setMatrixAt(i, ZERO); L.setMatrixAt(i, ZERO); return; } // (not a rack: see below)
       B.setMatrixAt(i, umat(u, u.s[0], h, u.s[2], 0, _m));
       B.setColorAt(i, _c.setRGB(k, k * 0.97, k * 0.88, THREE.SRGBColorSpace));
-      const t = Math.max(0.02, Math.min(u.s[0], u.s[2]) * 0.14);
-      L.setMatrixAt(i, umat(u, u.s[0] * 0.72, t, Math.max(t, u.s[2] * 0.22), h, _m));
+      const t = lightHeight(u);
+      L.setMatrixAt(i, umat(u, u.s[0] * lightWidth, t, Math.max(t, u.s[2] * lightDepth), h, _m));
+      if (bases) L.setColorAt(i, _c.setScalar(1 - (voxel ? 0.30 : 0.57) * (1 - mix(i, stage))));
     });
+    if (bases) bases.count = 0;
     B.count = L.count = 0;
     const white = () => wavy(new THREE.MeshLambertMaterial({ color: 0xffffff }));
     const paint = (m, i, c) => m.setColorAt(i, _c.set(c));
@@ -449,9 +459,10 @@ gl_Position = projectionMatrix * mvPosition;
         const m = Math.min(u.s[0], u.s[2]), e = Math.max(0.04 * m, Math.min(0.6 * m, (pitch - m) / 2));
         const base = pointOn(u, u.s[0] / 2 + e, 0, u.s[2] / 2 + e, V3(0, 0, 0));
         // (a corner with nothing else beside it sticks out of the field, into the sea or the road: nothing stands there)
-        const edge = base.distanceTo(V3(u.p[0], u.p[1], u.p[2])) * 1.15, beside = units.reduce((c, v) => c + (Math.hypot(v.p[0] - base.x, v.p[1] - base.y, v.p[2] - base.z) < edge ? 1 : 0), 0);
+        const edgeSq = base.distanceToSquared(_ua.fromArray(u.p)) * 1.15 ** 2;
+        const beside = units.some((v) => v !== u && base.distanceToSquared(_ua.fromArray(v.p)) < edgeSq);
         return { base, up: axisOf(u, 1, V3(0, 0, 0)), ex: axisOf(u, 0, V3(0, 0, 0)), ez: axisOf(u, 2, V3(0, 0, 0)), h: u.dh || u.s[1],
-          u: { p: [base.x, base.y, base.z], b: u.b }, ok: beside >= 2, to: [] };
+          u: { p: [base.x, base.y, base.z], b: u.b }, ok: beside, to: [] };
       });
       // which way b lies from a: 0 east, 1 west, 2 south, 3 north in a's own frame, or -1 if it is too far off any of them
       const wayTo = (a, b, strict) => {
@@ -460,14 +471,14 @@ gl_Position = projectionMatrix * mvPosition;
         return Math.abs(dx) >= k * Math.abs(dz) ? (dx > 0 ? 0 : 1) : Math.abs(dz) >= k * Math.abs(dx) ? (dz > 0 ? 2 : 3) : -1;
       };
       // the next corner along each aisle
-      const reach = pitch * 3.2;
+      const reachSq = (pitch * 3.2) ** 2;
       for (let a = 0; a < n; a++) {
-        const best = [-1, -1, -1, -1], len = [reach, reach, reach, reach];
+        const best = [-1, -1, -1, -1], len = [reachSq, reachSq, reachSq, reachSq];
         if (!N[a].ok) continue;
         for (let b = 0; b < n; b++) {
           if (b === a || !N[b].ok) continue;
-          const d = N[a].base.distanceTo(N[b].base);
-          if (d > reach) continue;
+          const d = N[a].base.distanceToSquared(N[b].base);
+          if (d > reachSq) continue;
           const k = wayTo(a, b, true);
           if (k >= 0 && d < len[k]) { len[k] = d; best[k] = b; }
         }
@@ -710,7 +721,7 @@ gl_Position = projectionMatrix * mvPosition;
         const top = q.parts.reduce((h, p) => Math.max(h, p.p[1] + (p.a ? 0 : p.s[1] / 2)), 0);
         return { p: V3(0, top / 2, 0).applyMatrix4(_m.copy(q.F).scale(_kv.setScalar(q.s))), r: q.s * Math.max(1, top / 2) };
       }),
-      bare(on) { B.visible = L.visible = !on; },
+      bare(on) { B.visible = L.visible = !on; if (bases) bases.visible = !on; },
       get k() { return last; }, // how many are converted (the first k of units)
       set(k) {
         k = Math.max(0, Math.min(n, Math.round(k)));
@@ -725,6 +736,7 @@ gl_Position = projectionMatrix * mvPosition;
           if (R) R.instanceMatrix.needsUpdate = true;
         }
         B.count = L.count = last = k;
+        if (bases) bases.count = k;
       },
       full() { f.set(n); f.util(1, 1, 0, 1e3); return f; }, // all of it converted, with everything it needs standing
       // One converted unit, drawn lifted off the ground (lift: a share of its own height) and squashed
@@ -732,9 +744,9 @@ gl_Position = projectionMatrix * mvPosition;
       bump(i, lift, squash) {
         if (kind[i]) return;
         const u = units[i], h = u.dh || u.s[1], sy = h * (1 - squash), w = 1 + squash * 0.5, y0 = h * lift;
-        const t = Math.max(0.02, Math.min(u.s[0], u.s[2]) * 0.14);
+        const t = lightHeight(u);
         B.setMatrixAt(i, umat(u, u.s[0] * w, sy, u.s[2] * w, y0, _m));
-        L.setMatrixAt(i, umat(u, u.s[0] * 0.72 * w, t, Math.max(t, u.s[2] * 0.22) * w, y0 + sy, _m));
+        L.setMatrixAt(i, umat(u, u.s[0] * lightWidth * w, t, Math.max(t, u.s[2] * lightDepth) * w, y0 + sy, _m));
         B.instanceMatrix.needsUpdate = L.instanceMatrix.needsUpdate = true;
       },
     };
@@ -757,35 +769,10 @@ gl_Position = projectionMatrix * mvPosition;
   // ---------- map data ----------
   // Rows of [firstCol, lastCol] land ranges.
   const OHIO = [[[1, 3], [7, 9]], [[1, 9]], [[1, 9]], [[1, 9]], [[1, 9]], [[1, 8]], [[1, 7]], [[2, 6]], [[3, 4]]];
-  // contiguous USA: 26 x 12 cells, 2.25 degrees of longitude by 2 of latitude, from 125W 49N
-  const USA = [
-    [[0, 15], [24, 25]], [[0, 16], [23, 25]], [[0, 16], [18, 18], [20, 24]], [[0, 24]], [[0, 22]], [[1, 21]],
-    [[1, 21]], [[2, 20]], [[4, 19]], [[9, 13], [15, 19]], [[11, 12], [19, 20]], [[12, 12], [20, 20]],
-  ];
-  // 48 x 22 equirectangular world, 7.5 degrees per cell, from 82.5N down
-  const WORLD = [
-    [[11, 14], [16, 21], [26, 26], [36, 37]], [[2, 15], [17, 20], [26, 27], [32, 47]],
-    [[2, 15], [17, 18], [21, 21], [24, 47]], [[3, 3], [6, 11], [14, 15], [23, 23], [25, 42], [45, 45]],
-    [[7, 16], [23, 42]], [[7, 14], [22, 23], [25, 26], [28, 42]], [[8, 13], [22, 25], [28, 39], [42, 42]],
-    [[9, 10], [13, 13], [22, 39]], [[10, 12], [14, 14], [21, 31], [33, 38], [40, 40]],
-    [[12, 12], [14, 15], [22, 30], [34, 34], [37, 38], [40, 40]], [[13, 17], [23, 23], [25, 29], [37, 39]],
-    [[13, 19], [25, 29], [37, 42]], [[13, 18], [25, 29], [43, 43]], [[14, 18], [25, 30], [40, 43]],
-    [[14, 17], [26, 28], [39, 44]], [[14, 16], [26, 27], [39, 43]], [[14, 15], [43, 43], [46, 47]],
-    [[14, 14]], [], [[15, 15]], [[0, 47]], [[0, 47]],
-  ];
   const cellsOf = (rows) => {
     const out = [];
     rows.forEach((r, j) => r.forEach(([a, b]) => { for (let i = a; i <= b; i++) out.push([i, j]); }));
     return out;
-  };
-  const isLand = (i, j) => WORLD[j].some(([a, b]) => i >= a && i <= b);
-  const landColor = (lat) => {
-    const a = Math.abs(lat);
-    if (a > 66) return pick(["#e8ecea", "#dfe6e2"]);
-    if (a > 50) return pick(["#8fae7c", "#84a673"]);
-    if (a > 34) return pick(["#a3c47c", "#b4cc80"]);
-    if (a > 14) return pick(["#d6c78a", "#c4c680", "#b9c77c"]);
-    return pick(["#6fae62", "#7cb86a"]);
   };
   // flat tile map: cells -> units centred on the origin
   function tiles(cells, cols, rows, pitch, colorFn) {
@@ -807,34 +794,48 @@ gl_Position = projectionMatrix * mvPosition;
   function gUnit(lat, lon, dLat, dLon, radius, thick, cover) {
     const up = dirOf(lat, lon);
     return {
-      p: [up.x * radius, up.y * radius, up.z * radius], b: frame(up), up, lat,
+      p: [up.x * radius, up.y * radius, up.z * radius], b: frame(up), up, foot: radius * dLat * RAD,
       s: [radius * dLon * RAD * Math.cos(lat * RAD) * cover, thick, radius * dLat * RAD * cover],
     };
   }
-  const worldUnit = (i, j, radius = R - 0.05, thick = 0.4, cover = 0.94) =>
-    gUnit(78.75 - j * 7.5, -176.25 + i * 7.5, 7.5, 7.5, radius, thick, cover);
-  const inUsaHole = (i, j) => (j === 5 && i >= 7 && i <= 14) || (j === 6 && i >= 8 && i <= 13) || (j === 7 && i === 13);
-  const inNA = (i, j) => i <= 20 && j <= 9 && (j < 8 || i <= 14) && (j < 9 || i <= 12);
-  const OHIO_DIR = dirOf(40, -82.75), USA_DIR = dirOf(38, -97), NA_DIR = dirOf(48, -100);
-  const byDir = (units, dir) => units.sort((a, b) => b.up.dot(dir) - a.up.dot(dir));
-  const colorLand = (units) => { units.forEach((u) => { u.c = landColor(u.lat); }); return units; };
-  function usaUnits(withOhio) {
-    return cellsOf(USA).filter(([i, j]) => withOhio || !(j === 4 && (i === 18 || i === 19))).map(([i, j]) => {
-      const u = gUnit(48 - j * 2, -123.875 + i * 2.25, 2, 2.25, R - 0.05, 0.45, 0.9);
-      u.c = i < 8 ? pick(["#d9c58a", "#cdb67c", "#b9c77c"]) : i < 15 ? pick(["#c9d47a", "#d8cf7e", "#b4cc80"]) : pick(["#8fb86a", "#a3c47c", "#7fae5e"]);
-      return u;
-    });
-  }
-  // coarse land, split into North America (minus the finely drawn USA) and everywhere else
-  function worldLand() {
-    const na = [], rest = [], sea = [];
-    for (let j = 0; j < 22; j++) for (let i = 0; i < 48; i++) {
-      if (!isLand(i, j)) sea.push(worldUnit(i, j));
-      else if (!inUsaHole(i, j)) (inNA(i, j) ? na : rest).push(worldUnit(i, j));
+  const OHIO_DIR = voxel ? dirOf(40.5625, -82.25) : dirOf(40, -82.75), USA_DIR = dirOf(38, -97), NA_DIR = dirOf(48, -100);
+  // The same distance fields that light the coast decide where a rack can stand.
+  // Grow outwards from the last territory, with a slightly broken leading edge.
+  function regionalUnits(stage, origin) {
+    const sites = stage === 11 ? [...SEA_USA, ...SEA_NA, ...SEA_WORLD, ...SEA_DEEP] : [];
+    const clear = sites.map((q) => dirOf(...q.at));
+    if (stage === 11) for (const [lon, lat] of INTAKES) clear.push(dirOf(lat, lon));
+    const units = [];
+    for (const [lat, lon, dy, dx, level] of globePlots(stage)) {
+      const h = R * RAD * dy * (0.21 + 0.27 * rnd() + 0.35 * rnd() ** 4);
+      const u = gUnit(lat, lon, dy, dx, R + relief(stage, level) - 0.01, h, 0.79);
+      if (clear.some((d) => d.dot(u.up) > 0.994)) continue;
+      u.order = Math.acos(Math.min(1, origin.dot(u.up))) + dy * RAD * (rnd() - 0.5) * 1.9;
+      units.push(u);
     }
-    return { na: colorLand(na), rest: colorLand(rest), sea };
+    return units.sort((a, b) => a.order - b.order);
   }
-  const NA_AZ = -100 * RAD;
+
+  // A staggered skyline for the final conversion. Neighbouring districts share
+  // a height bias and rise together, leaving a basin open until late in the game.
+  function planetTowers() {
+    const towers = [], clear = DRILLS.map((q) => dirOf(...q.at));
+    for (let row = 0; row < 24; row++) {
+      const lat = (row + 0.5) * 7.5 - 90;
+      const count = Math.max(4, Math.round(49 * Math.cos(lat * RAD))), offset = rnd() * 0.18;
+      for (let i = 0; i < count; i++) {
+        const lon = (i + offset) * 360 / count;
+        const u = gUnit(lat, lon, 7.5, 360 / count, R + (voxel ? 0.16 : -0.01), 1, 0.43 + 0.35 * rnd());
+        if (clear.some((d) => d.dot(u.up) > 0.991)) continue;
+        const { x, y, z } = u.up;
+        const district = Math.sin(5*y + 3*x) + Math.cos(4*z - 2*x) + Math.sin(9*x - 2*z);
+        u.order = 0.079 * district + 0.34 * (0.5*y - 0.74*z) + 0.165 * rnd();
+        u.s[1] = 0.29 + 1.6 * rnd() ** 3.4 + Math.max(0, 0.36 - district * 0.23) * (0.36 + 1.42 * rnd());
+        towers.push(u);
+      }
+    }
+    return towers.sort((a, b) => a.order - b.order);
+  }
   // where the water works stand at sea: in a lake and off three coasts; in the bays of the north and the Caribbean; in
   // the seas between the continents; and, once the sea itself is being built on, wherever four plates meet
   const SEA_USA = offshore([[44, -85.6], [27.6, -91.5], [33.5, -75.6], [37, -124.5]], 0.3);
@@ -1182,14 +1183,11 @@ gl_Position = projectionMatrix * mvPosition;
       } };
     },
     function usa(g) {
-      ball(g, R - 0.05, fixed(WATER));
-      const w = worldLand();
-      field(g, w.na.concat(w.rest), { bare: true });      // the rest of the world, minding its own business
-      const units = byDir(usaUnits(false), OHIO_DIR);
-      const top = OHIO_DIR.clone().multiplyScalar(R + 0.4); // Ohio sits on the globe as a tiny plate
+      const units = regionalUnits(8, OHIO_DIR);
+      const top = OHIO_DIR.clone().multiplyScalar(R + relief(8) + 0.015);
       const colors = ["#e2401c", "#ffffff", "#3b7be0"];
-      return { f: field(g, units, { water: SEA_USA }), r: 4.6, el: 0.42, swing: [-97 * RAD, 0.14], T: USA_DIR.clone().multiplyScalar(R),
-        globe: true, slot: { p: [top.x, top.y, top.z], k: 0.0092, b: frame(OHIO_DIR) }, fx: {
+      return { f: field(g, units, { convert: false, water: SEA_USA }), r: 4.6, el: 39 * RAD, swing: [-97 * RAD, 0.045],
+        globe: true, slot: { p: [top.x, top.y, top.z], k: voxel ? 0.0082 : 0.0092, b: frame(OHIO_DIR) }, fx: {
           eagle: geo(44, -110), dc: geo(38.9, -77), texas: geo(31, -99),
           florida: geo(27.5, -81.5, (p) => spray(p, 7, "#ff7ab8", { up: 0.3, out: 0.18, g: 1.2, life: 0.7 })),
           usa() { // fireworks, coast to coast
@@ -1200,39 +1198,26 @@ gl_Position = projectionMatrix * mvPosition;
         } };
     },
     function northAmerica(g) {
-      ball(g, R - 0.05, fixed(WATER));
-      const w = worldLand();
-      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA, as: 8 }).full(); // (in the order it was built in, and as it was, so its power plant stays what and where it was)
-      field(g, w.rest, { bare: true });
-      return { f: field(g, byDir(w.na, USA_DIR), { water: SEA_NA }), r: 8.5, el: 0.5, swing: [NA_AZ, 0.2], T: NA_DIR.clone().multiplyScalar(R * 0.72), globe: true, fx: {
+      const f = field(g, regionalUnits(9, USA_DIR), { convert: false, water: SEA_NA });
+      return { f, r: 8.5, el: 48 * RAD, swing: [-99 * RAD, 0.085], globe: true, fx: {
         canada: geo(58, -105), moose: geo(62, -125), mexico: geo(23, -102), greenland: geo(72, -40),
         syrup: geo(50, -75, (p) => spray(p, 7, "#c9813a", { up: 0.25, out: 0.12, g: 1.3, life: 0.8 })),
         goose: geo(52, -96, (p) => spray(p, 8, "#ffffff", { up: 0.3, out: 0.2, g: 0.9, life: 0.8 })),
       } };
     },
     function continents(g) {
-      ball(g, R - 0.05, fixed(WATER));
-      const w = worldLand();
-      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA, as: 8 }).full();
-      field(g, byDir(w.na, USA_DIR), { water: SEA_NA, as: 9 }).full();
-      return { f: field(g, byDir(w.rest, NA_DIR), { water: SEA_WORLD }), r: 15, el: 0.35, swing: null, globe: true, fx: {
+      const f = field(g, regionalUnits(10, NA_DIR), { convert: false, water: SEA_WORLD });
+      return { f, r: 15, el: 24 * RAD, az: -20 * RAD, globe: true, fx: {
         france: geo(47, 2), germany: geo(51, 10), uk: geo(54, -2), penguins: geo(-78, 30), un: geo(41, -74),
         italy: geo(42.5, 12.5), australia: geo(-25, 134), brazil: geo(-10, -52),
       } };
     },
     function oceans(g) {
-      ball(g, R - 0.1, fixed("#17406e"));
-      const w = worldLand();
-      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA, as: 8 }).full();
-      field(g, byDir(w.na, USA_DIR), { water: SEA_NA, as: 9 }).full();
-      field(g, byDir(w.rest, NA_DIR), { water: SEA_WORLD, as: 10 }).full();
-      // (the sea under the older water works stays sea: a steamer needs something to float on)
-      const moored = SEA_USA.concat(SEA_NA, SEA_WORLD).map((q) => dirOf(q.at[0], q.at[1])), open = [], sea = [];
-      for (const u of w.sea) (moored.some((d) => d.dot(u.up) > 0.9955) ? open : sea).push(u);
-      open.forEach((u) => { u.c = WATER; u.s[1] = 0.04; });
-      field(g, open, { bare: true });
-      byDir(sea, dirOf(10, -140)).forEach((u) => { u.c = pick([WATER, "#4f9be0", "#66b1ee"]); u.s[1] = 0.22; u.dh = 0.4; });
-      return { f: field(g, sea, { water: SEA_DEEP }), r: 15, el: 0.3, swing: null, globe: true, fx: {
+      const sea = regionalUnits(11, dirOf(10, -140));
+      const f = field(g, sea, { convert: false, water: SEA_DEEP });
+      const intakes = makeIntakes(R);
+      g.add(intakes);
+      return { f, intakes, water: intakes.userData.setWater, r: 15, el: 14 * RAD, az: -143 * RAD, globe: true, fx: {
         sea() { // something surfaces, somewhere you can see it
           for (let i = 0; i < 14; i++) {
             const u = any(sea), p = V3(u.p[0], u.p[1], u.p[2]).setLength(R + 0.5);
@@ -1246,18 +1231,8 @@ gl_Position = projectionMatrix * mvPosition;
       } };
     },
     function planet(g) {
-      ball(g, R - 0.6, new THREE.MeshBasicMaterial({ color: 0xff7a1a })); // the core, glowing through the gaps
-      const crust = [], towers = [];
-      const cleared = DRILLS.map((q) => dirOf(q.at[0], q.at[1])); // (no towers where the drills are)
-      for (let j = 0; j < 22; j++) for (let i = 0; i < 48; i++) {
-        crust.push(worldUnit(i, j, R - 0.45, 0.45, 0.86));
-        const t = worldUnit(i, j, R, 1, 0.5);
-        t.s[1] = 0.6 + rnd() * 1.8; t.k = rnd();
-        if (!cleared.some((d) => d.dot(t.up) > 0.9945)) towers.push(t);
-      }
-      field(g, crust, { convert: false, bare: true }).full();
-      towers.sort((a, b) => a.k - b.k);
-      return { f: field(g, towers, { convert: false, water: DRILLS }), r: 17, el: 0.3, swing: null, globe: true, ball: 11.6, fx: {
+      const f = field(g, planetTowers(), { convert: false, water: DRILLS });
+      return { f, r: 17, el: 17 * RAD, az: -75 * RAD, globe: true, ball: 11.6, fx: {
         hum() { const p = V3(0, 0, 0).copy(camera.position).setLength(11.6); ripple(p, 1.7); kick = 1; return p.setLength(12.6); },
         moon() { if (moonK < 0.9 || !clearView(moon.position)) return null; moonShy = 1; return moon.position; }, // the caption follows it
       } };
@@ -1278,7 +1253,19 @@ gl_Position = projectionMatrix * mvPosition;
   // put the previous territory inside the new one; returns the old->new transform
   function nest(S, prev) {
     const mx = new THREE.Matrix4();
-    if (!S.slot || !prev) return mx; // same globe: nothing to embed, coordinates are shared
+    if (!prev) return mx;
+    if (prev.globe) {
+      // The real completed fields stay at their exact coordinates. Only the
+      // final conversion retires them, as the deep drills take over.
+      prev.g.scale.setScalar(1);
+      if (prev.child) prev.child.ctx.visible = false;
+      if (prev.intakes) prev.intakes.scale.setScalar(1);
+      prev.f.full();
+      S.regions = [...(prev.regions || []), prev.g];
+      S.g.add(...S.regions);
+      return mx;
+    }
+    if (!S.slot) return mx;
     const o = prev.g;
     o.position.set(S.slot.p[0], S.slot.p[1], S.slot.p[2]);
     if (S.slot.b) o.quaternion.setFromRotationMatrix(S.slot.b);
@@ -1299,7 +1286,7 @@ gl_Position = projectionMatrix * mvPosition;
   // The laptop (hero.js) sits on the desk where everything started, and stays there: as the territories grow round
   // it, it is carried along inside the bedroom, getting smaller with it.
   const SLOT = {}; // where each territory puts the one before it
-  const slotOf = (stage) => (stage in SLOT ? SLOT[stage] : make(stage).slot || null);
+  const slotOf = (stage) => (stage > 8 ? null : stage in SLOT ? SLOT[stage] : make(stage).slot || null);
   const hero = makeLaptop(THREE);
   scene.add(hero.group);
   const DOCK0 = new THREE.Vector3(0, 0, 0.4), PLUG0 = new THREE.Vector3(-3.3, 0.42, -3.2);
@@ -1336,7 +1323,16 @@ gl_Position = projectionMatrix * mvPosition;
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     caster.setFromCamera(ndc, camera);
-    if (cur.globe) { hitBall.radius = cur.ball || R; return !!caster.ray.intersectSphere(hitBall, hitP); }
+    if (cur.globe) {
+      hitBall.radius = cur.ball || R;
+      if (caster.ray.intersectSphere(hitBall, hitP)) return true;
+      // A raised tile can stick out past the horizon. Only test the mesh
+      // in this narrow strip so hovering over open sky stays cheap.
+      if (!voxel || cur.ball || caster.ray.distanceSqToPoint(hitBall.center) > (R + .5) ** 2) return false;
+      const rim = caster.intersectObject(earth.root, true).find((h) => shown(h.object));
+      if (rim) hitP.copy(rim.point);
+      return !!rim;
+    }
     const f = cur.foot, e = cur.wing; // (and a room off to one side of it, if it has one: [x0, x1, z0, z1, h])
     hitBox.min.set(-f[0] / 2, -0.6, -f[2] / 2); hitBox.max.set(f[0] / 2, f[1], f[2] / 2);
     if (caster.ray.intersectBox(hitBox, hitP)) return true;
@@ -1593,8 +1589,9 @@ gl_Position = projectionMatrix * mvPosition;
     give: (id) => window.dispatchEvent(new CustomEvent("feedgive", { detail: { id } })),   // food was dropped on that printer, and has gone into it
     say: (why) => window.dispatchEvent(new CustomEvent("laptopsays", { detail: { why } })), // the laptop has something to say about its food
     hold: (on) => document.documentElement.classList.toggle("carrying", on),              // food is in your hand: the page gets its sign out of the way
+    slot: (at) => { const d = { x: at.x, y: at.y, ok: false }; window.dispatchEvent(new CustomEvent("slotbuy", { detail: d })); return d.ok; }, // food was dropped on the box the next PC is in: the page buys that PC, and says whether it could
   });
-  const env = { cw: 1, ch: 1, rect: null, inset: null, lead: 0, stage: 0, zt: 1, pointer: null, rack: rackOnScreen };
+  const env = { cw: 1, ch: 1, rect: null, inset: null, lead: 0, stage: 0, zt: 1, pointer: null, rack: rackOnScreen, hand: false, press: false };
 
   // the charger cable: a ribbon that always faces the camera, from the laptop to the plug
   const CABLE_N = 22;
@@ -1641,20 +1638,42 @@ gl_Position = projectionMatrix * mvPosition;
   // drag to look around: left/right orbits, up/down tilts. The slow auto-orbit pauses while you hold.
   // A press that barely moves is a click; a click on the territory puts it to work.
   let azOff = 0, elOff = 0, held = false, dragging = false, lastX = 0, lastY = 0, downX = 0, downY = 0;
-  const clampEl = (el) => Math.max(0.06, Math.min(1.5, el));
+  const clampEl = (el) => Math.max(cur.globe ? -1.5 : 0.06, Math.min(1.5, el));
   // A press can land on the world (click it, or drag to look around), on the food (drag it to the laptop),
   // or on some other part of the line (a click there makes a copy too).
-  let mode = "", picked = null, lookedAt = false;
+  // The food can also be picked up with a click: then it is in your hand with no button held (`sticky`), and the next
+  // click puts it down.
+  let mode = "", picked = null, lookedAt = false, sticky = false, tapT = 0;
+  // Over anything that a click makes copies of, the pointer is a hand drawn in the same dots as the ones that join it
+  // (POINTERS in data.js); it presses when the button goes down.
+  const handCursor = (down) => {
+    const P = POINTERS.hand, rows = down ? ["............"].concat(P.rows.slice(0, 1), P.rows.slice(2)) : P.rows; // pressed: the finger is a dot shorter
+    const img = (k) => {
+      const c = document.createElement("canvas"), x = c.getContext("2d");
+      c.width = 12 * k; c.height = 16 * k;
+      rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === ".") return; x.fillStyle = P.ink[ch]; x.fillRect(i * k, j * k, k, k); }));
+      return c.toDataURL();
+    };
+    const tip = "9 " + (down ? 3 : 1), plain = `url(${img(2)}) ${tip}, pointer`, sharp = `image-set(url(${img(2)}) 1x, url(${img(4)}) 2x) ${tip}, pointer`;
+    return window.CSS && CSS.supports && CSS.supports("cursor", sharp) ? sharp : plain;
+  };
+  const HAND_UP = handCursor(false), HAND_DOWN = handCursor(true);
+  let cursorNow = "";
+  const setCursor = (c) => { if (c !== cursorNow) { cursorNow = c; canvas.style.cursor = c; } };
   canvas.addEventListener("pointerdown", (e) => {
     held = true; dragging = false; downX = e.clientX; downY = e.clientY;
+    pointer.x = e.clientX; pointer.y = e.clientY; tapT = 0.5; // (a finger on a touch screen is only there while it is down: the hands stay where it tapped for a moment)
+    canvas.setPointerCapture(e.pointerId);
+    if (sticky && line.holding()) { mode = "place"; pressed = false; line.dragTo(e.clientX, e.clientY); return; }
+    sticky = false;
     picked = line.pick(e.clientX, e.clientY);
     mode = !picked ? "world" : picked.what !== "food" ? "line" : line.grab(e.clientX, e.clientY) ? "food" : "";
     pressed = mode === "world" && hitAt(e.clientX, e.clientY); // it gives under the cursor straight away, before you let go
-    canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (sticky && line.holding()) { line.dragTo(e.clientX, e.clientY); return; }
     if (!held || !cur) return;
-    if (mode === "food") { line.dragTo(e.clientX, e.clientY); return; }
+    if (mode === "food" || mode === "place") { line.dragTo(e.clientX, e.clientY); return; }
     if (mode !== "world") return;
     if (!dragging) {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) < 6) return;
@@ -1669,16 +1688,18 @@ gl_Position = projectionMatrix * mvPosition;
   const letGo = () => { held = dragging = pressed = false; mode = ""; picked = null; canvas.classList.remove("dragging"); };
   canvas.addEventListener("pointerup", (e) => {
     const tap = Math.hypot(e.clientX - downX, e.clientY - downY) < 6, detail = { x: e.clientX, y: e.clientY, pressed, art: (picked && picked.art) || "" };
-    if (mode === "food") line.drop(e.clientX, e.clientY);
-    else if (held && mode === "line" && tap) { // a click on the line: on the box the next PC is in, it buys that; on an empty PC it says what goes there; anywhere else it makes a copy
+    if (mode === "place") { line.drop(e.clientX, e.clientY, true); sticky = false; }
+    else if (mode === "food") sticky = line.drop(e.clientX, e.clientY) === "held";
+    else if (held && mode === "line" && tap) { // a click on the line: on the box the next PC is in, it buys that; on an empty PC it puts what is on the pedestal into it; anywhere else it makes a copy
       if (picked.what === "buy") window.dispatchEvent(new CustomEvent("slotbuy", { detail }));
-      else if (picked.what === "slot") window.dispatchEvent(new CustomEvent("feedhint", { detail: { why: "drag" } }));
+      else if (picked.what === "slot") { if (!line.fill()) window.dispatchEvent(new CustomEvent("feedhint", { detail: { why: "slot" } })); }
       else window.dispatchEvent(new CustomEvent("aiprompt", { detail }));
     }
     else if (held && mode === "world" && !dragging) window.dispatchEvent(new CustomEvent(hitAt(e.clientX, e.clientY) ? "aiprompt" : "worldmiss", { detail }));
     letGo();
   });
-  canvas.addEventListener("pointercancel", () => { if (mode === "food") line.drop(-1e5, -1e5); letGo(); });
+  canvas.addEventListener("pointercancel", () => { if (mode === "food" || mode === "place") { line.drop(-1e5, -1e5, true); sticky = false; } letGo(); });
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && sticky && line.holding()) { line.drop(-1e5, -1e5, true); sticky = false; } }); // put it back
 
   // The page's UI can cover parts of the canvas. The scene is framed inside what is left (px from each edge).
   const inset = { l: 0, t: 0, r: 0, b: 0 }, insetTo = { l: 0, t: 0, r: 0, b: 0 };
@@ -1693,11 +1714,17 @@ gl_Position = projectionMatrix * mvPosition;
     if (!S.globe) { sun.position.set(r * 1.1, r * 1.25, r * 0.6); sun.target.position.set(0, 0, 0); }
   }
 
+  let earth;
   function show(stage, zoom) {
     const prev = cur;
     azOff = elOff = 0; // each territory starts from its own best angle
     if (prev) setShell(prev, 1);
     const S = make(stage);
+    if (stage >= 7 && !earth) {
+      earth = createEarth(renderer, R, scene, camera, wave, WAVE_HEAD);
+      if (stage === 7) earth.warm?.();
+    }
+    document.documentElement.classList.toggle("globe", !!S.globe);
     clearBits();
     for (const h of hops) h.f.bump(h.i, 0, 0);
     hops.length = 0;
@@ -1705,31 +1732,49 @@ gl_Position = projectionMatrix * mvPosition;
     if (zoom && prev && posed) {
       scene.remove(prev.g);
       const mx = nest(S, prev);
+      if (stage === 8) {
+        // Crossfade the flat neighbours and lake into the curved map.
+        // Sinking the plate would leave its four corners above the horizon.
+        prev.ctx.visible = true;
+        prev.ctx.traverse((m) => {
+          if (!m.isMesh) return;
+          m.material = m.material.clone();
+          m.material.transparent = true;
+          m.material.depthWrite = false;
+          m.castShadow = false;
+        });
+      }
       // carry the camera over exactly, expressed in the new territory's coordinates
       tr = {
-        t: 0, T: cam.T.clone().applyMatrix4(mx), dir: cam.dir.clone().transformDirection(mx),
+        // A second purchase can interrupt the Ohio pullback while the
+        // pivot is still on the surface. The horizon lens needs a centred orbit.
+        t: 0, fov: camera.fov, orbit: prev.globe && cam.T.lengthSq() < 1e-6 && cam.d > R,
+        r: vr * (S.slot ? S.slot.k : 1),
+        T: cam.T.clone().applyMatrix4(mx), dir: cam.dir.clone().transformDirection(mx),
         d: cam.d * (S.slot ? S.slot.k : 1), up: cam.up.clone().transformDirection(mx),
       };
-      if (!S.swing) angle = Math.atan2(tr.dir.x, tr.dir.z);
+      if (!S.swing) angle = S.az ?? Math.atan2(tr.dir.x, tr.dir.z);
       carry(S.slot);
     } else {
       if (prev) scene.remove(prev.g);
-      // fresh load: rebuild the two territories below this one so the nesting is there
+      // Recreate the same fields on a reload, including Ohio on the US map.
       let below = null;
-      for (let s = Math.max(0, stage - 2); s < stage; s++) {
-        const P = make(s);
-        P.f.full();
-        nest(P, below);
-        below = P;
+      if (stage < 12) {
+        for (let s = Math.max(0, Math.min(8, stage) - 2); s < stage; s++) {
+          const P = make(s);
+          nest(P, below);
+          below = P;
+        }
+        nest(S, below);
       }
-      nest(S, below);
-      if (S.globe && !S.swing) angle = NA_AZ;
+      if (S.az !== undefined) angle = S.az;
       tr = null;
       dock.p.copy(DOCK0); dock.q.identity(); dock.k = 1; plug.copy(PLUG0);
       for (let s = 1; s <= stage; s++) carry(slotOf(s));
     }
     shownFill = 0;
     wob = wobV = 0;
+    if (S.globe) S.g.add(earth.root);
     scene.add(S.g);
     cur = S;
     posed = false;
@@ -1751,12 +1796,17 @@ gl_Position = projectionMatrix * mvPosition;
   const still = q.has("still");                                // frozen orbit, for screenshots
   const freezeAt = q.has("zt") ? parseFloat(q.get("zt")) : -1; // hold the zoom-out at this fraction
   const ZOOM_SECONDS = 4.5;
+  // Orbit radius (in the shader's .85-radius units) and field of view inside
+  // the free area above the printer belt, from the USA to the entire planet.
+  const lenses = [[1.35, 64], [2.2, 49], [4.5, 25.2], [4.75, 24.1], [5, 28]];
+  const horizon = (distance) => Math.sqrt(Math.max(0.001, distance * distance - R * R));
   const T1 = new THREE.Vector3(), D1 = new THREE.Vector3(), lifted = new THREE.Vector3();
   let prevT = performance.now(), clock = 0, closeUp = null;
   function loop(now) {
     requestAnimationFrame(loop);
     if (!cur) return;
-    const dt = Math.min(0.1, (now - prevT) / 1000);
+    // The timestamp of the first animation frame can predate module startup.
+    const dt = Math.max(0, Math.min(0.1, (now - prevT) / 1000));
     prevT = now;
     clock += dt;
     resize();
@@ -1768,8 +1818,9 @@ gl_Position = projectionMatrix * mvPosition;
     }
 
     // racks arrive quickly but not instantly, so a big purchase visibly sweeps across the territory
-    shownFill += (wantFill - shownFill) * Math.min(1, dt * 5);
-    cur.f.set(wantFill > 0 ? Math.max(1, shownFill * cur.f.n) : 0);
+    const fill = tr && cur.stage === 12 ? wantFill * THREE.MathUtils.smoothstep(tr.t, 0.39, 0.74) : wantFill;
+    shownFill += (fill - shownFill) * Math.min(1, dt * 5);
+    cur.f.set(fill > 0 ? Math.max(1, shownFill * cur.f.n) : 0);
     // power and water are built among them: generators or turbines for as much power as has been bought, and tanks with the water showing
     shownLevel += (utils.level - shownLevel) * Math.min(1, dt * 4);
     spun += dt * (0.6 + 2.4 * utils.power) * (calm ? 0 : 1);
@@ -1785,7 +1836,10 @@ gl_Position = projectionMatrix * mvPosition;
     kick = Math.max(0, kick - dt * 4);
 
     // where this territory wants the camera
-    if (!still && !dragging) { angle += dt * 0.1 * (1 + 5 * surgeK); phase += dt * 0.35; }
+    if (!still && !dragging && !(calm && cur.globe)) {
+      angle += dt * (cur.globe ? 0.024 : 0.1) * (1 + 5 * surgeK);
+      phase += dt * 0.35;
+    }
     const a = (cur.swing ? cur.swing[0] + Math.sin(phase) * cur.swing[1] : angle) + azOff;
     const el = clampEl(cur.el + elOff);
     for (const k in inset) inset[k] += (insetTo[k] - inset[k]) * Math.min(1, dt * 7);
@@ -1793,32 +1847,80 @@ gl_Position = projectionMatrix * mvPosition;
     const lineH = line.h + 14; // the line stands along the bottom: the territory is framed in what is left above it
     const fw = Math.max(120, cw - inset.l - inset.r), fh = Math.max(120, ch - inset.t - inset.b - lineH);
     const fit = 2.55 * ch * Math.max(1 / fh, 1.45 / fw); // camera distance per unit of radius, to fit it in the free area
-    let d1 = cur.r * fit;
+    let d1 = cur.r * fit, fov = 32;
+    const spot = closeUp && !tr ? cur.f.spots(closeUp.what)[closeUp.j] : null;
+    if (cur.globe && !spot) {
+      const [distance, lens] = lenses[cur.stage - 8];
+      d1 = distance * R / 0.85;
+      const crop = ch / Math.min(fh, fw / 1.4);
+      fov = 2 * Math.atan(Math.tan(lens * RAD / 2) * crop) / RAD;
+    }
     T1.copy(cur.T);
     D1.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el));
-    const spot = closeUp && !tr ? cur.f.spots(closeUp.what)[closeUp.j] : null; // (dev: Scene3D.look)
     if (spot) {
       T1.copy(spot.p);
       d1 = spot.r * closeUp.k * fit;
       if (cur.globe) { _up.copy(spot.p).normalize(); _r.crossVectors(Y, _up).normalize(); D1.copy(_up).multiplyScalar(0.75).addScaledVector(_r, 0.35).addScaledVector(_r.cross(_up), 0.55).normalize(); }
     }
 
+    let arrival = 1;
+    camera.fov = fov;
     if (tr) { // pulling back out of the previous territory
       tr.t = freezeAt >= 0 ? freezeAt : Math.min(1, tr.t + dt / ZOOM_SECONDS);
-      const e = ease(tr.t);
+      const e = tr.orbit ? tr.t * tr.t * (3 - 2 * tr.t) : ease(tr.t);
+      arrival = e;
       cam.d = tr.d * Math.pow(d1 / tr.d, e); // exponential: a steady, continuous zoom
       // drift toward the new centre in proportion to how far we have actually pulled back,
       // so the old territory stays in frame instead of sliding away early
       const w = Math.abs(d1 - tr.d) > 1e-6 ? (cam.d - tr.d) / (d1 - tr.d) : e;
       cam.T.lerpVectors(tr.T, T1, w);
-      cam.dir.lerpVectors(tr.dir, D1, e).normalize();
+      if (tr.orbit) {
+        // Follow the shorter arc, even across the date line. Interpolate the
+        // projected horizon too so the globe doesn't swell as the lens changes.
+        const yaw = Math.atan2(tr.dir.x, tr.dir.z);
+        // Pick the turn once. A drag through 180° mid-flight must not make
+        // the camera suddenly take the other route around the planet.
+        tr.wrap ??= Math.round((a - yaw) / (2 * Math.PI)) * 2 * Math.PI;
+        const turn = yaw + e * (a - yaw - tr.wrap);
+        const pitch = THREE.MathUtils.lerp(Math.asin(THREE.MathUtils.clamp(tr.dir.y, -1, 1)), el, e);
+        cam.dir.set(Math.sin(turn) * Math.cos(pitch), Math.sin(pitch), Math.cos(turn) * Math.cos(pitch));
+        const extent = THREE.MathUtils.lerp(horizon(tr.d) * Math.tan(tr.fov * RAD / 2), horizon(d1) * Math.tan(fov * RAD / 2), e);
+        camera.fov = 2 * Math.atan(extent / horizon(cam.d)) / RAD;
+      } else {
+        cam.dir.lerpVectors(tr.dir, D1, e).normalize();
+        camera.fov = THREE.MathUtils.lerp(tr.fov, fov, e);
+        if (cur.stage === 8) {
+          // Keep the county in frame as the lens widens. Drift along the
+          // surface towards Kansas before moving the pivot to Earth's centre.
+          const start = tr.d * Math.tan(tr.fov * RAD / 2);
+          const end = (d1 - R) * Math.tan(fov * RAD / 2);
+          const extent = start * Math.pow(end / start, e);
+          const pan = Math.abs(end - start) < 1e-5 ? e : (extent - start) / (end - start);
+          cam.T.lerpVectors(tr.T, _up.copy(D1).multiplyScalar(R), pan).addScaledVector(cam.dir, -e * R);
+          cam.d = e * R + extent / Math.tan(camera.fov * RAD / 2);
+          const opacity = 1 - THREE.MathUtils.smoothstep(e, 0.005, 0.16);
+          cur.child.ctx.visible = opacity > 0;
+          if (opacity > 0) cur.child.ctx.traverse((m) => { if (m.isMesh) m.material.opacity = opacity; });
+        }
+      }
       cam.up.lerpVectors(tr.up, Y, e).normalize();
       setShell(cur, Math.min(1, Math.max(0, (e - 0.25) / 0.4)));
       if (tr.t >= 1 && freezeAt < 0) { tr = null; setShell(cur, 1); }
     } else {
       cam.T.copy(T1); cam.dir.copy(D1); cam.up.copy(Y); cam.d = d1;
     }
-    vr = cam.d / fit;
+    vr = !cur.globe || spot ? cam.d / fit : cur.r;
+    if (cur.globe && tr) vr = THREE.MathUtils.lerp(tr.r, cur.r, arrival);
+    if (cur.intakes) cur.intakes.scale.setScalar(0.93 + 0.07 * THREE.MathUtils.smoothstep(arrival, 0.18, 0.78));
+    if (cur.stage === 12 && cur.regions) {
+      // The ocean platforms descend first, then each older layer. The
+      // remaining GPU capacity rises into the new towers during this pass.
+      cur.regions.forEach((region, i) => {
+        const delay = (cur.regions.length - 1 - i) * 0.15;
+        region.scale.setScalar(1 - 0.24 * THREE.MathUtils.smoothstep(arrival, delay + 0.08, delay + 0.54));
+      });
+      if (arrival >= 1) { cur.g.remove(...cur.regions); cur.regions = null; }
+    }
     const d = cam.d * (1 - kick * 0.012 - surgeK * 0.06);
     lifted.copy(cam.T);
     camera.position.copy(lifted).addScaledVector(cam.dir, d);
@@ -1833,15 +1935,18 @@ gl_Position = projectionMatrix * mvPosition;
     }
     camera.setViewOffset(cw, ch, (inset.r - inset.l) / 2 + shX, (inset.b + lineH - inset.t) / 2 + shY, cw, ch); // centre it in the free area
     if (cur.globe) { // on the globe the sun rides along with the camera so the bit you own is always lit
-      sun.target.position.copy(cam.T);
-      sun.position.copy(cam.T).addScaledVector(cam.dir, cur.r * 2).addScaledVector(cam.up, cur.r * 1.2);
-      sun.position.x += cur.r * 0.9;
+      // Keep the small regional shadow frustum over the plates, even
+      // when the camera pivot has moved to the centre of the sphere.
+      if (voxel && cur.stage < 10) sun.target.position.copy(camera.position).setLength(R);
+      else sun.target.position.copy(cur.stage === 8 && tr ? cam.T : cur.T);
+      sun.position.set(1, 1.3, 0.6).applyQuaternion(camera.quaternion).multiplyScalar(cur.r * 1.5).add(sun.target.position);
     }
     // the territory gives while the button is down, and jiggles when you let go
     const rest = pressed ? 0.7 : 0;
     for (let i = 0; i < 2; i++) { wobV += (-(wob - rest) * 240 - wobV * 12) * (dt / 2); wob += wobV * (dt / 2); }
     const j = Math.max(-1.2, Math.min(1.2, wob)), jx = cur.globe ? 1 - 0.035 * j : 1 + 0.045 * j, jy = cur.globe ? jx : 1 - 0.12 * j;
     cur.g.scale.set(jx, jy, jx);
+    if (cur.globe) earth.update(still || calm ? 0 : dt, cur.stage, arrival, jx, surgeK, shownFill, !!spot);
     stepWaves(dt);
     for (const tap of taps) {
       if (tap.t >= 1) { tap.m.visible = false; continue; }
@@ -1871,7 +1976,7 @@ gl_Position = projectionMatrix * mvPosition;
       if (!pn.el.isConnected && clock - pn.t0 > 0.5) pins.splice(i, 1); else placePin(pn);
     }
     // surge visuals: warm sky and shockwave rings spreading from the middle of the territory
-    renderer.setClearColor(skyNow.copy(skyBase).lerp(skyHot, surgeK * (0.75 + 0.25 * Math.sin(clock * 10))));
+    renderer.setClearColor(cur.globe ? 0x07121e : skyNow.copy(skyBase).lerp(skyHot, surgeK * (0.75 + 0.25 * Math.sin(clock * 10))));
     if (surging) { ringClock += dt; if (ringClock > 0.5) { ringClock = 0; fireRing(); } }
     axis.copy(cur.globe && cam.T.lengthSq() > 1 ? cam.T : Y).normalize();
     for (const r of rings) {
@@ -1922,8 +2027,12 @@ gl_Position = projectionMatrix * mvPosition;
     const over = overCanvas && !dragging ? line.pick(pointer.x, pointer.y) : null;
     const overFood = !!over && over.what === "food";
     if (overFood !== lookedAt) { lookedAt = overFood; line.look(overFood); document.documentElement.classList.toggle("peeking", overFood); } // (the floor shows where it could go, and the page says what it is)
-    canvas.style.cursor = mode === "food" ? "grabbing" : overFood ? (line.canGrab() ? "grab" : "not-allowed")
-      : over || (overCanvas && !dragging && hitAt(pointer.x, pointer.y)) ? "pointer" : "";
+    const inHand = line.holding(), down = held && (mode === "world" || mode === "line") && !dragging;
+    const clicky = !inHand && !overFood && !dragging && (!!over || (overCanvas && hitAt(pointer.x, pointer.y))); // a click here does something
+    tapT = Math.max(0, tapT - dt);
+    env.hand = !inHand && !overFood && !dragging && (overCanvas || tapT > 0) && (over ? over.what !== "buy" && over.what !== "slot" : hitAt(pointer.x, pointer.y)); // ...and what it does is make copies
+    env.press = down;
+    setCursor(inHand || mode === "food" ? "grabbing" : overFood ? (line.canGrab() ? "grab" : "not-allowed") : clicky ? (down ? HAND_DOWN : HAND_UP) : "");
 
     // the charger cable, while the laptop is on its desk
     cable.visible = dock.k > 0.25 && g.visible;
@@ -1953,7 +2062,7 @@ gl_Position = projectionMatrix * mvPosition;
   }
 
   window.Scene3D = {
-    // fill: how much of the NEW ground in this territory has been converted (0..1)
+    // Fill is the current field (0..1), including all capacity on the last planet.
     update(stage, fill, m, surge) {
       wantFill = Math.max(0, Math.min(1, fill));
       mood = m;
@@ -1983,10 +2092,13 @@ gl_Position = projectionMatrix * mvPosition;
     // the line (see line.js for what each of these does)
     line: (list, spare, shop) => line.set(list, spare, shop),           // the printers it has and everything each has been given, the PCs standing empty, and the next one to buy
     flow: (level) => line.flow(level),                                  // how hard the GPUs are working: that much work goes to the printers
-    offer: (art, state, label, teach, where) => line.offer(art, state, label, teach, where), // what is in the bay, and where it could go
-    hints: (text) => line.hints(text),                                  // what the floor says while there is no belt on it
+    offer: (art, state, label, teach, where, more) => line.offer(art, state, label, teach, where, more), // what is on the pedestal, where it could go, and what its ticket says
+    floor: (on) => line.raise(on),                                      // the floor is up, or out of sight under the view
+    bay: (on) => line.bay(on),                                          // ...and so is the pedestal at the start of it
+    hands: (looks) => line.hands(looks),                                // the extra hands that click along with the pointer
+    target: () => line.target(),                                        // where on the page the thing in your hand could go
     lead(px) { env.lead = px; },                                        // how much of the floor's left end the page's sign takes
-    copy: (x, y, art, tok, gold, item) => line.copy(x, y, art, tok, gold, item), // a copy made by hand at (x, y) on the page; item: what it came out as
+    copy: (x, y, art, tok, gold, item, n) => line.copy(x, y, art, tok, gold, item, n), // a copy made by hand at (x, y) on the page (and one under each extra hand, up to n in all); item: what it came out as
     print: (art, tok, gold, item) => line.print(art, tok, gold, item),  // that thing's printer prints one
     nudge: () => line.nudge(),                                          // the food in the bay hops: "over here"
     pad: () => line.pad(),                                              // where on the page the food is waiting, and its top
@@ -2000,6 +2112,11 @@ gl_Position = projectionMatrix * mvPosition;
       placePin(pn);
     },
     heroMood(m) { hero.setMood(m); },  // what the laptop's face shows
+    laptop() {                         // where on the page the top of the laptop is, if it can be seen (to point at it)
+      if (!cur || tr || dock.k < 0.3) return null;
+      const r = canvas.getBoundingClientRect(), at = heroAt(2.6).project(camera);
+      return { x: r.left + (at.x * 0.5 + 0.5) * r.width, y: r.top + (-at.y * 0.5 + 0.5) * r.height };
+    },
     centre: () => centrePx,            // the middle of the territory on screen, and the size of the free area
     // dev: go and look closely at the j-th plot of the power plant ("power") or the j-th water works ("water"), from k times
     // its size away, with or without the racks; look() goes back
