@@ -7,7 +7,6 @@
    The page is written stacked (small windows) first; the wide "stage" arrangement is at the end. */
 
 @font-face { font-family: "Big Shoulders"; src: url(vendor/fonts/big-shoulders.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Big Shoulders Stencil"; src: url(vendor/fonts/big-shoulders-stencil.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Instrument Sans"; src: url(vendor/fonts/instrument-sans.woff2) format("woff2"); font-weight: 400 700; font-stretch: 75% 100%; font-display: swap; }
 
 :root {
@@ -30,7 +29,6 @@
   --coolant: #58a8ff;
   --gold: #ffd54a;       /* a surge */
   --display: "Big Shoulders", "Arial Narrow", "Helvetica Neue", Arial, sans-serif; /* numbers, names, keys */
-  --stencil: "Big Shoulders Stencil", "Big Shoulders", "Arial Narrow", Arial, sans-serif; /* signs only */
   --text: "Instrument Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;       /* sentences */
   --fg: var(--chalk); --fg-2: var(--chalk-2); --track: #2f343a;
   --strip-h: 58px; --tick-h: 30px;
@@ -73,12 +71,10 @@ main > .col, #colMain > *, #colStage > .expand { margin-left: 14px; margin-right
 .rate { margin-top: 3px; font-size: 14px; font-weight: 500; }
 .rate b { font: 700 21px/1.15 var(--display); letter-spacing: 0.01em; margin-right: 0.3em; }
 .rate b:empty { display: none; }
-.streams { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 1px; font-size: 12px; color: var(--fg-2); }
+.streams { display: flex; flex-direction: column; margin-top: 1px; font-size: 12.5px; color: var(--fg-2); }
 .streams b { font: 700 15px/1.35 var(--display); letter-spacing: 0.02em; color: var(--fg); }
 .score .sub { font-size: 12px; color: var(--fg-2); }
 .score .sub:empty { display: none; }
-.classline { margin-top: 3px; font-size: 12px; color: var(--fg-2); }
-.classline b { font-weight: 600; color: var(--fg); }
 .warn { margin-top: 2px; font-size: 12.5px; font-weight: 700; color: var(--alarm-lit); }
 .warn:empty { display: none; }
 
@@ -170,9 +166,9 @@ button.link { text-decoration: underline; color: var(--fg-2); }
 
 /* ---------- the world ---------- */
 .viewport { position: relative; height: 62vh; min-height: 380px; max-height: 620px; background: var(--sky); overflow: hidden; flex: none; }
-.viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-.viewport canvas.dragging { cursor: grabbing; }
-.viewport.no3d canvas { display: none; }
+.viewport > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.viewport > canvas.dragging { cursor: grabbing; }
+.viewport.no3d > canvas { display: none; }
 .vp-top { position: absolute; top: 12px; left: 14px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; color: var(--ink); pointer-events: none; }
 /* Type on the sky carries a patch of sky behind it. Over open sky that is invisible; when the world runs under it, it reads as a label. */
 .vp-top > *, html[data-layout="stage"] .score > * { background: var(--sky-now, var(--sky)); box-shadow: 0 0 0 3px var(--sky-now, var(--sky)); border-radius: 2px; }
@@ -191,13 +187,18 @@ button.link { text-decoration: underline; color: var(--fg-2); }
 }
 .linetag::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 6px 2px 0; border-radius: 50%; background: var(--floor); vertical-align: middle; }
 .linetag.locked { background: #c9c7bd; }
-.linetag.ready { background: var(--cash); }
+.linetag.ready { background: var(--cash); animation: tagbob 1s ease-in-out infinite; } /* you can afford it: this is the thing to press */
+@keyframes tagbob { 50% { transform: rotate(-5deg) translateY(-3px); } }
 .linetag.none, .linetag.mystery, .linetag.held, .linetag:empty { display: none; }
+/* While the food is in your hand, each place it could go says what it would earn there: a note over an arrow. */
+.droptag {
+  position: absolute; z-index: 2; pointer-events: none; transform: translateX(-50%); white-space: nowrap;
+  font: 700 15px/1 var(--display); letter-spacing: 0.02em; background: var(--cash); color: var(--ink); border-radius: 5px; padding: 3px 7px 4px;
+}
+.droptag[hidden] { display: none; }
+.droptag.dim { opacity: 0.6; } /* (only pointed at, not picked up yet) */
 .lanehint { position: absolute; z-index: 2; pointer-events: none; transform: translateY(50%); font-size: 13px; line-height: 1.2; color: var(--chalk-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lanehint:empty, .lanehint.off { display: none; }
-.plug-note { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity 0.6s;
-  font-size: 12px; font-weight: 600; background: var(--paper); color: var(--ink); border-radius: 5px; box-shadow: 0 0 0 1.5px var(--ink); padding: 2px 8px; }
-.plug-note.on { opacity: 1; }
 .world-hint { display: none; position: absolute; left: var(--world-cx, 50%); bottom: calc(var(--line-top, 180px) + 12px); transform: translateX(-50%); z-index: 2; pointer-events: none;
   width: max-content; max-width: calc(100% - 24px); text-align: center; font-size: 13px; font-weight: 600; background: var(--paper); color: var(--ink); border-radius: 14px; box-shadow: 0 0 0 1.5px var(--ink); padding: 4px 13px 5px; }
 html.hinting .world-hint:not(:empty) { display: block; animation: throb 1.6s ease-in-out infinite; }
@@ -212,6 +213,8 @@ html.hinting .world-hint:not(:empty) { display: block; animation: throb 1.6s eas
 .vpop.gold b { font-size: 34px; color: var(--ink); background: var(--gold); border-radius: 6px; padding: 2px 9px 3px; text-shadow: none; }
 .vpop.auto b { font-size: 18px; }
 .vpop.none span { margin: 0; }
+.vpop.spend b { color: var(--alarm); } /* money going out */
+.vpop.up b { font-size: 30px; color: var(--ink); background: var(--cash); border-radius: 6px; padding: 2px 9px 3px; text-shadow: none; } /* a printer has learned something better */
 /* each number drifts off at its own angle (--dx, --rot); the figure itself pops out too big, then settles at its size (--s) */
 @keyframes vpop {
   0% { opacity: 0; transform: translate(-50%, -60%); }
@@ -260,7 +263,7 @@ html:has(.viewport.surging) { --sky-now: #fbe9af; } /* the scene warms the sky t
   display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 92px 20px 20px; pointer-events: none; animation: tk-out 4.6s ease both; }
 @keyframes tk-out { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .tk-small { font-size: 14px; font-weight: 600; background: var(--ink); color: var(--chalk); border-radius: 4px; padding: 3px 10px; }
-.tk-name { font: 800 clamp(34px, 6vw, 84px)/0.92 var(--stencil); text-transform: uppercase; background: var(--amber); color: var(--ink); border-radius: 8px; padding: 8px 20px 11px;
+.tk-name { font: 900 clamp(34px, 6vw, 84px)/0.92 var(--display); text-transform: uppercase; background: var(--amber); color: var(--ink); border-radius: 8px; padding: 8px 20px 11px;
   animation: slam 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.15s both; }
 .tk-mult { font: 800 clamp(20px, 2.6vw, 34px)/1 var(--display); background: var(--paper); color: var(--ink); border-radius: 6px; padding: 4px 14px 6px;
   animation: slam 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) 0.9s both; }
@@ -349,7 +352,7 @@ h2 small { margin-left: 6px; font: 600 12.5px/1 var(--text); color: var(--cash);
 .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: rgba(13, 14, 16, 0.96); }
 .ending-box { max-width: 600px; width: 100%; color: var(--chalk); font-size: 17px; line-height: 1.5; }
 .ending-box p { margin: 0 0 14px; animation: rise 0.6s ease both; }
-.ending-box p:first-child { margin-bottom: 20px; font: 800 clamp(34px, 6.4vw, 58px)/0.95 var(--stencil); color: var(--amber); }
+.ending-box p:first-child { margin-bottom: 20px; font: 900 clamp(34px, 6.4vw, 58px)/0.95 var(--display); color: var(--amber); }
 .ending-stats { color: var(--chalk-2); font-size: 13px; margin: 22px 0; }
 .ending-box .btns { margin-top: 24px; }
 .ending-box .key { font-size: 21px; padding: 10px 18px 12px; }
@@ -379,7 +382,7 @@ html[data-layout="stage"] .vp-top { left: var(--title-cx, 50%); transform: trans
 html[data-layout="stage"] #colStage .expand { position: absolute; right: 16px; top: 14px; width: 300px; z-index: 3; box-shadow: 0 0 0 1.5px var(--ink); }
 
 /* research folds out under the money */
-html[data-layout="stage"] #colResearch { position: absolute; left: 16px; top: 164px; z-index: 3; padding: 0; gap: 6px; align-items: flex-start; pointer-events: none; }
+html[data-layout="stage"] #colResearch { position: absolute; left: 16px; top: calc(var(--score-b, 150px) + 10px); z-index: 3; padding: 0; gap: 6px; align-items: flex-start; pointer-events: none; }
 html[data-layout="stage"] #colResearch > * { pointer-events: auto; }
 html[data-layout="stage"] #colResearch h2, html[data-layout="stage"] #projects { display: none; }
 html[data-layout="stage"] .research-btn { display: inline-flex; align-items: center; gap: 9px; padding: 6px 12px 7px; border-radius: 8px;
@@ -388,7 +391,7 @@ html[data-layout="stage"] .research-btn { display: inline-flex; align-items: cen
 .research-btn b:empty { display: none; }
 .research-btn i { width: 7px; height: 7px; margin: -4px 2px 0 1px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg); }
 .research-btn[aria-expanded="true"] i { margin-top: 4px; transform: rotate(-135deg); }
-html[data-layout="stage"].tree-open #treeBox { display: block; width: min(596px, 44vw); height: min(212px, var(--sign-top, 430px) - 222px); min-height: 96px; box-shadow: 0 0 0 1.5px var(--ink); } /* it stops short of the sign on the floor */
+html[data-layout="stage"].tree-open #treeBox { display: block; width: min(596px, 44vw); height: min(212px, var(--sign-top, 430px) - var(--score-b, 150px) - 66px); min-height: 96px; box-shadow: 0 0 0 1.5px var(--ink); } /* it stops short of the sign on the floor */
 
 /* on the floor: the sign for what to feed it next (left), then the keys, then the news */
 html[data-layout="stage"] #feed { display: none; }
@@ -400,6 +403,7 @@ html[data-layout="stage"] .read { display: flex; flex-direction: column; align-i
 html[data-layout="stage"] .read-val { font-size: 1.06em; }
 html[data-layout="stage"] .read .meter { margin-top: 4px; }
 html[data-layout="stage"] .hint { display: none; }
+html[data-layout="stage"].nogpu #rowGpu .hint { display: block; order: 3; max-width: none; margin-left: 0.6em; font-size: 13px; white-space: nowrap; } /* until you own one, the key says what they do */
 html[data-layout="stage"] .btns { flex-wrap: nowrap; gap: 0.42em; }
 html[data-layout="stage"] #infra .key { font-size: 1em; padding: 0.42em 0.7em 0.48em; gap: 0.55em; }
 html[data-layout="stage"] .ticker { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; margin: 0; }

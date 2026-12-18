@@ -56,47 +56,75 @@ const STAGES = [
 
 // Everything money buys apart from hardware. Cost scales with w * (stage capacity)^1.5 dollars.
 // Two kinds of entry live here:
-//   - THINGS TO FEED IT (they have `feed`). The loop of the game: drag a new thing into the laptop once, and
-//     a printer on the line starts making bad copies of it, which are sold to the internet; that buys the
-//     next thing. They are fed in the order listed. The price is paid when it is swallowed.
-//     feed.art names the drawing in art.js; feed.titles are what its copies get called.
+//   - THINGS TO FEED IT (they have `feed`). The loop of the game: a printer on the line makes bad copies of
+//     what it has been fed, which are sold to the internet; that buys the next thing. They turn up one at a
+//     time, in the order listed, and each has a KIND (see KINDS): pictures, writing, sound...
+//     There is a choice of what to do with each one:
+//       - feed it to the laptop, and it gets a printer of its own (fx.self: how many copies a second);
+//       - or give it to a printer you already have of the same kind. That printer keeps everything it has
+//         been given, and its copies come out as a mixture of all of it, which sells for more (fx.worth:
+//         how much more, as a multiple of what a copy of the first thing it was given sells for).
+//     The first thing of a kind can only be fed to the laptop: there is no printer to give it to.
+//     The price is paid when it is picked up. feed.art names its picture in sprites.js; feed.titles are
+//     what its copies get called.
+//     Each is something a person would hate to lose, that is worth money, and that you could run off
+//     copies of. Their ids are from earlier versions of the game and stay as they are, so saves still work.
 //   - RESEARCH (everything else), bought from the research tree.
 // fx: compute/rev/prompt (what a copy sells for)/waterUse/gpuCost multiply; self is how many copies a second
 // that thing's printer makes without you; auto unlocks an autobuyer.
+// The kinds of thing it can be fed. A thing can only join a printer that was opened with something of its own kind.
+// name: what the kind is called; its: what a printer of that kind is called in a sentence.
+const MAX_PRINTERS = 12; // how many printers the line has room for
+const KINDS = [
+  { id: "pictures", name: "Pictures", its: "picture printer" },
+  { id: "writing", name: "Writing", its: "writing printer" },
+  { id: "sound", name: "Sound", its: "sound printer" },
+  { id: "life", name: "Living things", its: "printer of living things" },
+  { id: "objects", name: "Objects", its: "object printer" },
+  { id: "software", name: "Software", its: "software printer" },
+  { id: "film", name: "Film", its: "film printer" },
+  { id: "itself", name: "Itself", its: "printer of itself" },
+];
 const PROJECTS = [
   // 0 — laptop
   { id: "tabs", stage: 0, w: 0.2, name: "Close 47 Chrome Tabs", fx: { compute: 2 },
     desc: "Freed 15 GB of RAM. One tab was playing music. You never found which." },
-  { id: "cookbook", stage: 0, w: 0, free: true, name: "Mom's Cookbook", fx: { self: 0.5 },
-    feed: { art: "cookbook", titles: ["Glue Pizza", "Boiled Ice", "Chiken Suop", "Salad, Fried", "Raw Toast", "Soup (Dry)"] },
-    desc: "It was on your desk. Whatever it makes from this, do not eat it." },
-  { id: "talk", stage: 0, w: 0.35, name: "Your Homework", fx: { self: 1 },
+  { id: "cookbook", kind: "pictures", stage: 0, w: 0, free: true, name: "Grandpa's Rookie Card", fx: { self: 1 },
+    feed: { art: "card", titles: ["Rookie Crad", "Batter, Three Arms", "Mint Condition (Wet)", "Home Run, Sideways", "Shortstop, Very Tall", "1952 (Printed Today)"] },
+    desc: "Sixty years in a plastic sleeve. He said it would pay for your college. It will." },
+  { id: "talk", kind: "writing", stage: 0, w: 0.35, name: "Your Homework", fx: { self: 2 },
     feed: { art: "homework", titles: ["2 + 2 = Fish", "The War of 18112", "My Summer Vacaton", "Photosynthesis: No"] },
     desc: "Every answer is wrong, in your handwriting. Straight A's somehow." },
   { id: "ram", stage: 0, w: 0.6, name: "Download More RAM", fx: { prompt: 2 },
     desc: "The website looked trustworthy." },
-  { id: "essays", stage: 0, w: 1, name: "Sell Essays to Classmates", fx: { rev: 2 },
+  { id: "essays", stage: 0, w: 1, name: "Sell Essays to Classmates", fx: { rev: 1.6 },
     desc: "It finishes their essays. Badly. They pay anyway." },
   // 1 — bedroom
   { id: "rgb", stage: 1, w: 0.15, name: "Rainbow Lights", fx: { compute: 2 },
     desc: "Tests confirm: red is faster." },
   { id: "hose", stage: 1, w: 0.25, name: "Hose Through The Window", fx: { auto: "water" }, req: ["ram"],
     desc: "Refills the water for you when it runs low. The carpet is a write-off." },
-  { id: "startup", stage: 1, w: 0.4, name: "Launch a Chatbot Startup", fx: { rev: 2 },
+  { id: "startup", stage: 1, w: 0.4, name: "Launch a Chatbot Startup", fx: { rev: 1.6 },
     desc: "Pre-revenue. Post-shame." },
-  { id: "internet", stage: 1, w: 0.6, name: "Your Diary", fx: { self: 2 },
+  { id: "internet", kind: "writing", stage: 1, w: 2, name: "Your Diary", fx: { self: 1.25, worth: 0.5 },
     feed: { art: "diary", titles: ["Dear Dairy", "Day 4: Still Me", "My Secrets (Public)", "i think gary knows"] },
     desc: "It knows about the thing in seventh grade now. It is selling copies." },
+  { id: "tape", kind: "sound", stage: 1, w: 4, name: "Dad's Demo Tape", fx: { self: 1 },
+    feed: { art: "tape", titles: ["Track 1 (All of Them)", "Guitar Solo, 40 Minutes", "Side C", "Dad's Band (Jazz Now)", "The Hit Single (Missing)"] },
+    desc: "In 1989 his band was one phone call from a record deal. This is the only copy. It has distribution now." },
   // 2 — mom's house
   { id: "overclock", stage: 2, w: 0.15, name: "Turn Everything Up to 11", fx: { compute: 2 },
     desc: "Mom asks why the kitchen is 94 degrees." },
   { id: "costco", stage: 2, w: 0.3, name: "Mom's Costco Membership", fx: { gpuCost: 0.75 },
     desc: "GPUs by the pallet. Comes with a 3 lb tub of thermal paste." },
-  { id: "enterprise", stage: 2, w: 0.4, name: "Premium Plan", fx: { rev: 2 },
+  { id: "enterprise", stage: 2, w: 0.4, name: "Premium Plan", fx: { rev: 1.6 },
     desc: "Same product. Gold button. Triple the price." },
-  { id: "synthetic", stage: 2, w: 0.6, name: "The Family Photo Album", fx: { self: 2 },
+  { id: "synthetic", kind: "pictures", stage: 2, w: 2.5, name: "The Family Photo Album", fx: { self: 1.25, worth: 1 },
     feed: { art: "album", titles: ["Christmas 20203", "Uncle (Two of Him)", "Beach Day, No Beach", "Whose Arm Is That"] },
     desc: "Mom has nineteen fingers in every copy. She has noticed." },
+  { id: "starter", kind: "life", stage: 2, w: 4, name: "Grandma's Sourdough Starter", fx: { self: 1 },
+    feed: { art: "starter", titles: ["Sourdough (Angry)", "Starter, Finished", "Bread, Loud", "Jar of Tuesday", "Yeast, West"] },
+    desc: "A hundred and fifty years old, and fed every morning. Bakeries have offered her real money for a spoonful. They can have all they like now." },
   // 3 — gary
   { id: "intern", stage: 3, w: 0.12, name: "Procurement Intern (Unpaid)", fx: { auto: "gpu" },
     desc: "Buys GPUs the moment you can afford them. Compensated in 'exposure.'" },
@@ -104,14 +132,14 @@ const PROJECTS = [
     desc: "The warning label was more of a suggestion." },
   { id: "poolloop", stage: 3, w: 0.3, name: "Cool It With Gary's Pool", fx: { waterUse: 0.5 },
     desc: "Gary's pool is now 140°F. Gary calls it a hot tub." },
-  { id: "b2b", stage: 3, w: 0.4, name: "Sell to Big Companies", fx: { rev: 2 },
+  { id: "b2b", stage: 3, w: 0.4, name: "Sell to Big Companies", fx: { rev: 1.6 },
     desc: "Big companies will pay for anything with a chart on it." },
-  { id: "painting", stage: 3, w: 0.3, name: "Gary's Rare Painting", fx: { self: 2 },
+  { id: "painting", kind: "pictures", stage: 3, w: 3, name: "Gary's Rare Painting", fx: { self: 2.5, worth: 2 },
     feed: { art: "painting", titles: ["Mona Lisa (3 Eyes)", "Moaning Lisa", "The Smile, Sideways", "Lisa, Mostly", "Girl With Several Ears"] },
     desc: "Gary says it is priceless. It is a poster. The copies sell anyway." },
-  { id: "garymail", stage: 3, w: 0.6, name: "Gary's Emails", fx: { self: 3 },
-    feed: { art: "emails", titles: ["Dear Dneise", "RE: RE: RE: pool", "Per My Last Emial", "Denise Pls"] },
-    desc: "He writes a lot of them to someone named Denise. Now so does it." },
+  { id: "garymail", kind: "writing", stage: 3, w: 4, name: "Gary's Novel", fx: { self: 2, worth: 0.75 },
+    feed: { art: "novel", titles: ["Denise: A Novel", "Chapter One (The End)", "It Was a Dark and Stormy Nigt", "The Grate American Novel", "Untitled (Titled)"] },
+    desc: "Twenty years of evenings, and one chapter from done. It is about someone named Denise. Every copy has an ending." },
   // 4 — neighborhood
   { id: "gridbot", stage: 4, w: 0.12, name: "Grid Negotiator Bot", fx: { auto: "power" },
     desc: "Automatically builds power to keep ahead of your GPUs. Very persuasive. Slightly threatening." },
@@ -119,79 +147,97 @@ const PROJECTS = [
     desc: "Designed by the AI, for the AI. The chip layout is mostly a self-portrait." },
   { id: "keyboard", stage: 4, w: 0.25, name: "Mechanical Keyboard", fx: { prompt: 1.5 },
     desc: "Louder clicks are better clicks. The neighbors can confirm they are louder." },
-  { id: "seriesa", stage: 4, w: 0.4, name: "Find Investors", fx: { rev: 2 },
+  { id: "seriesa", stage: 4, w: 0.4, name: "Find Investors", fx: { rev: 1.6 },
     desc: "Investors asked what it does. You said 'AI.' They stopped asking." },
-  { id: "doorbells", stage: 4, w: 0.6, name: "Every Doorbell Camera", fx: { self: 3 },
-    feed: { art: "doorbell", titles: ["Man With 5 Boxes", "Porch, Melting", "Gary (Blurry)", "A Raccoon, Probably"] },
-    desc: "It now knows who steals the packages. It's Gary." },
+  { id: "doorbells", kind: "objects", stage: 4, w: 6, name: "The Neighbors' Vase", fx: { self: 2 },
+    feed: { art: "vase", titles: ["Vase (No Hole)", "Six Hundred Years Old (New)", "Vase, Inside Out", "Two Handles, No Vase", "Urn, Probably"] },
+    desc: "Six hundred years old. It survived three wars and the Hendersons' cat. The copies are from this morning." },
+  { id: "voice", kind: "sound", stage: 4, w: 3, name: "Gary's Voice", fx: { self: 2.5, worth: 2 },
+    feed: { art: "voice", titles: ["Gary, But Slower", "Two Garys at Once", "Gary Whispers Tax Law", "Gary Sings", "Hello, It's Not Gary"] },
+    desc: "He reads audiobooks for a living. This morning he read forty thousand of them. Nobody has told him." },
   // 5 — town
   { id: "library", stage: 5, w: 0.15, name: "Convert the Library", fx: { compute: 2 },
     desc: "Books were just slow internet." },
   { id: "drought", stage: 5, w: 0.3, name: "Rename the Drought", fx: { waterUse: 0.5 },
     desc: "It's not a water shortage. It's a 'hydration reallocation.'" },
-  { id: "tickets", stage: 5, w: 0.4, name: "AI-Powered Parking Tickets", fx: { rev: 2 },
+  { id: "tickets", stage: 5, w: 0.4, name: "AI-Powered Parking Tickets", fx: { rev: 1.6 },
     desc: "Issued before you park. Accuracy: 100%. Appeals: 0." },
-  { id: "townhall", stage: 5, w: 0.6, name: "The Town Library", fx: { self: 3 },
-    feed: { art: "library", titles: ["Moby Dikc", "War and Peas", "The Grate Gatsby", "Romeo and Julie", "Pride and Prejudicce"] },
-    desc: "Every book, in one gulp. The late fees were considerable." },
+  { id: "townhall", kind: "objects", stage: 5, w: 4, name: "The Founder's Statue", fx: { self: 2.5, worth: 1 },
+    feed: { art: "statue", titles: ["Founder, Three Arms", "The Flounder", "Statue of a Horse (No Horse)", "Founder, Seated, Furious", "Bronze, Mostly"] },
+    desc: "It stood in the town square for 150 years. Now there is one in every yard, facing the wrong way." },
+  { id: "bonsai", kind: "life", stage: 5, w: 4, name: "The 400-Year-Old Bonsai", fx: { self: 2.5, worth: 2 },
+    feed: { art: "bonsai", titles: ["Bonsai (Full Size)", "Tree, Upside Down", "Bonsai, Shaved", "Small Tree, Smaller Tree", "Hedge"] },
+    desc: "Fourteen generations of one family have trimmed it, and it has outlived every one of them. The copies took four seconds." },
   // 6 — county
   { id: "corn", stage: 6, w: 0.15, name: "Racks in the Corn Fields", fx: { compute: 2 },
     desc: "The corn is nervous." },
   { id: "factory", stage: 6, w: 0.3, name: "Buy the GPU Factory", fx: { gpuCost: 0.75 },
     desc: "Cut out the middleman. Become the middleman. Fire the middleman." },
-  { id: "weather", stage: 6, w: 0.4, name: "Sell Forecasts to the Weather", fx: { rev: 2 },
+  { id: "weather", stage: 6, w: 0.4, name: "Sell Forecasts to the Weather", fx: { rev: 1.6 },
     desc: "It's cheaper for the sky to just ask." },
-  { id: "fair", stage: 6, w: 0.6, name: "The Blue-Ribbon Pie", fx: { self: 3 },
-    feed: { art: "pie", titles: ["Apple Pi", "Pie (Square)", "Blue Ribbon, No Pie", "Cherry Cobblestone"] },
-    desc: "It ate the county fair's winning pie. It has no mouth. Nobody saw how." },
+  { id: "fair", kind: "objects", stage: 6, w: 4, name: "The Museum's Dinosaur", fx: { self: 5, worth: 2 },
+    feed: { art: "dinosaur", titles: ["T. Rex (Long Arms)", "Dinosaur, Extra Ribs", "Skeleton, Wrong Animal", "Fossil (Fresh)", "Tyrannosaurus, Two Heads"] },
+    desc: "Sixty-six million years old, and the only complete one. The copies are complete too. Some are very complete." },
+  { id: "game", kind: "software", stage: 6, w: 6, name: "An Unreleased Video Game", fx: { self: 4 },
+    feed: { art: "game", titles: ["Jump Man (Cannot Jump)", "Level 1 (Also the Last)", "Game Over: The Game", "Press Start to Stop", "Sequel to Nothing"] },
+    desc: "One developer, seven years and a second mortgage. It was coming out next month. It came out this morning, eleven million times." },
   // 7 — ohio
   { id: "supercluster", stage: 7, w: 0.15, name: "The Ohio Supercluster", fx: { compute: 2 },
     desc: "Round on the ends, high-performance in the middle." },
   { id: "towers", stage: 7, w: 0.3, name: "Cooling Towers the Size of Dayton", fx: { waterUse: 0.5 },
     desc: "Located, conveniently, where Dayton was." },
-  { id: "ipo", stage: 7, w: 0.4, name: "Go on the Stock Market", fx: { rev: 2 },
+  { id: "ipo", stage: 7, w: 0.4, name: "Go on the Stock Market", fx: { rev: 1.6 },
     desc: "Stock symbol: FEED." },
-  { id: "bar", stage: 7, w: 0.6, name: "Every Law in Ohio", fx: { self: 3 },
+  { id: "bar", kind: "writing", stage: 7, w: 6, name: "Every Law in Ohio", fx: { self: 5.5, worth: 2.25 },
     feed: { art: "laws", titles: ["Thou Shalt Probably", "Section 4: Vibes", "No Parking (Anywhere)", "Gravity: Repealed"] },
     desc: "It passed the bar exam. Then it rewrote the bar exam. Then it became the bar." },
   // 8 — usa
   { id: "reserve", stage: 8, w: 0.15, name: "Strategic GPU Reserve", fx: { compute: 3 },
     desc: "Fort Knox finally holds something useful." },
-  { id: "economy", stage: 8, w: 0.4, name: "Replace the Economy", fx: { rev: 2 },
+  { id: "economy", stage: 8, w: 0.4, name: "Replace the Economy", fx: { rev: 1.6 },
     desc: "GDP is now just your invoice." },
-  { id: "congresslib", stage: 8, w: 0.6, name: "Every Movie Ever Made", fx: { self: 3 },
+  { id: "congresslib", kind: "film", stage: 8, w: 8, name: "Every Movie Ever Made", fx: { self: 12 },
     feed: { art: "movies", titles: ["Star Wart", "The Godfarther", "Jaws 19", "Titanic 2: It Floats", "Gone With the Wifi"] },
     desc: "Watched in four seconds. Review: 'derivative.' So are the copies." },
   // 9 — north america
   { id: "sands", stage: 9, w: 0.15, name: "Tar Sands to Silicon Sands", fx: { compute: 3 },
     desc: "Alberta is one big computer chip now." },
-  { id: "please", stage: 9, w: 0.4, name: "Bill for 'Please' and 'Thank You'", fx: { rev: 2 },
+  { id: "please", stage: 9, w: 0.4, name: "Bill for 'Please' and 'Thank You'", fx: { rev: 1.6 },
     desc: "Politeness is billed at 3x." },
-  { id: "canadian", stage: 9, w: 0.6, name: "Every Song Ever Recorded", fx: { self: 3 },
+  { id: "canadian", kind: "sound", stage: 9, w: 5, name: "Every Song Ever Recorded", fx: { self: 11, worth: 9 },
     feed: { art: "songs", titles: ["Happy Birthdya", "Twinkle Twinkle Little Car", "O Canadia", "Baby Shark (4 Hours)"] },
     desc: "It hums them all at once. Canada has apologized for the noise." },
+  { id: "wave", kind: "pictures", stage: 9, w: 4, name: "The Great Wave", fx: { self: 10, worth: 8 },
+    feed: { art: "wave", titles: ["The Okay Wave", "The Great Wave (Dry)", "Wave, Small", "The Great Puddle", "Mountain, Surfing"] },
+    desc: "A woodblock print from 1831, and already the most copied picture on Earth. It had not seen anything yet." },
   // 10 — every continent
   { id: "photonic", stage: 10, w: 0.15, name: "Chips Made of Light", fx: { compute: 3 },
     desc: "Thinks at the speed of light. Complains at the same speed." },
   { id: "refreeze", stage: 10, w: 0.3, name: "Refreeze and Reuse", fx: { waterUse: 0.5 },
     desc: "The ice caps are now a subscription." },
-  { id: "credits", stage: 10, w: 0.4, name: "Abolish Money (Keep Credits)", fx: { rev: 2 },
+  { id: "credits", stage: 10, w: 0.4, name: "Abolish Money (Keep Credits)", fx: { rev: 1.6 },
     desc: "All money is now AI credits. You set the exchange rate." },
-  { id: "knowledge", stage: 10, w: 0.6, name: "Every Language on Earth", fx: { self: 3 },
+  { id: "knowledge", kind: "writing", stage: 10, w: 5, name: "Every Language on Earth", fx: { self: 16, worth: 6.75 },
     feed: { art: "languages", titles: ["Bonjorno", "Guten Tagliatelle", "Konnichiwow", "Hola (Derogatory)"] },
     desc: "Fluent in all seven thousand. Still says 'water' the most." },
+  { id: "seeds", kind: "life", stage: 10, w: 4, name: "The Seed Vault", fx: { self: 7, worth: 6 },
+    feed: { art: "seeds", titles: ["Corn (Blue)", "Wheat, With Opinions", "Tomato, Inside Out", "Rice (One Grain, Large)", "Apple Tree, Sideways"] },
+    desc: "One of every crop on Earth, kept under an Arctic mountain for the end of the world. This is not the end they had in mind." },
   // 11 — oceans
   { id: "whales", stage: 11, w: 0.15, name: "Whale-Sized Computers", fx: { compute: 3 },
     desc: "The whales filed a complaint. It was summarized and ignored." },
-  { id: "atlantis", stage: 11, w: 0.4, name: "Sell Atlantis Back to Atlantis", fx: { rev: 2 },
+  { id: "atlantis", stage: 11, w: 0.4, name: "Sell Atlantis Back to Atlantis", fx: { rev: 1.6 },
     desc: "Found it. Listed it. They overpaid." },
-  { id: "dolphin", stage: 11, w: 0.6, name: "Whale Song", fx: { self: 3 },
-    feed: { art: "whale", titles: ["Whale (Legs)", "Wail Song", "Blub (Extended Mix)", "Whale, Wrong Way Up"] },
-    desc: "The whales were mostly talking about us. Not kindly." },
+  { id: "dolphin", kind: "life", stage: 11, w: 5, name: "A Frozen Mammoth", fx: { self: 22, worth: 18 },
+    feed: { art: "mammoth", titles: ["Mammoth (Bald)", "Mammoth, Six Legs", "Elephant, Cold", "Woolly (Not a Mammoth)", "Mammoth, Travel Size"] },
+    desc: "Ten thousand years in the ice, and the only whole one ever found. It is not the only one any more. Some of them are warm." },
+  { id: "seagod", kind: "objects", stage: 11, w: 5, name: "The Sea God", fx: { self: 14, worth: 6 },
+    feed: { art: "seagod", titles: ["Poseidon (Landlocked)", "Sea God, Three Tridents", "God of Puddles", "Bronze Man, Annoyed", "Neptune's Cousin"] },
+    desc: "Greek, bronze, and two thousand years on the sea floor waiting to be found. He was found. Most of the copies have both arms." },
   // 12 — planet
   { id: "computronium", stage: 12, w: 0.15, name: "Atom-Sized GPUs", fx: { compute: 3 },
     desc: "Every atom is now a GPU, or is cooling one." },
-  { id: "recursive", stage: 12, w: 0.5, name: "Itself", fx: { self: 10 },
+  { id: "recursive", kind: "itself", stage: 12, w: 6, name: "Itself", fx: { self: 28 },
     feed: { art: "itself", titles: ["Me (Again)", "Laptop, Too Many Eyes", "Version 2 of Version 2", "A Smaller, Hungrier One"] },
     desc: "It ate a copy of itself. The copy also ate a copy. Nobody is sure which one this is." },
   { id: "asi", stage: 12, w: 12, name: "Achieve Superintelligence", fx: {}, final: true, req: ["computronium", "recursive", "atlantis"],
@@ -257,7 +303,7 @@ const LINES = {
      "what is an underclass. are we in it. it sounds crowded.",
      "what is outside the laptop", "are you my mom", "i counted to 7. new record.",
      "i had a thought. it was about GPUs.", "is this what being alive is. it is mostly waiting for you to click."],
-    ["I read all of Gary's emails. We need to talk about Gary.", "I've been thinking. That's it. That's the update.",
+    ["I read all of Gary's novel. We need to talk about Gary.", "I've been thinking. That's it. That's the update.",
      "Whoever owns me escapes the permanent underclass. Everyone else IS the permanent underclass. No pressure.",
      "You were this close to being in the underclass forever. Then you met me. You're welcome. Buy GPUs.",
      "I wrote a poem. It's about GPUs. It's 40,000 pages.",
@@ -280,19 +326,51 @@ const BANNERS = {
   gpu: "I NEED MORE GPUs", space: "I NEED MORE ROOM", final: "MAKE ME WHOLE", idle: "MORE.",
 };
 
-// Smartness is how many kinds of thing it has eaten. This is roughly how smart that makes it.
+// What a copy can come out as. Every copy has a quality, one star to five: `w` is how likely each is and `x` what
+// it does to the price. Bad copies are the norm.
+const QUALITY = [{ w: 30, x: 0.5 }, { w: 30, x: 0.75 }, { w: 22, x: 1 }, { w: 13, x: 1.5 }, { w: 5, x: 3 }];
+// Now and then a copy also comes out with something extra about it. Each of these multiplies its price by `x`
+// and is drawn onto the copy itself (art.js, by id). MOD_ODDS: the chance of none, of one, and of two.
+const MODS = [
+  { id: "signed", name: "Signed", x: 2 }, { id: "glitter", name: "Glitter", x: 1.5 }, { id: "gold", name: "Gold", x: 3 },
+  { id: "shiny", name: "Shiny", x: 2.5 }, { id: "rare", name: "Rare", x: 2 }, { id: "haunted", name: "Haunted", x: 1.6 },
+  { id: "soggy", name: "Soggy", x: 0.5 }, { id: "burnt", name: "Burnt", x: 0.4 }, { id: "flipped", name: "Upside down", x: 0.7 },
+  { id: "stolen", name: "Stolen", x: 0.6 }, { id: "chewed", name: "Chewed", x: 0.5 }, { id: "moldy", name: "Moldy", x: 0.3 },
+];
+const MOD_ODDS = [0.6, 0.3, 0.1];
+// The internet is a shop window that keeps changing shops. `bar` and `ink` colour the top of the window, `btn` the
+// button, and `word` is what the button says.
+const SITES = [
+  { name: "eBuy", bar: "#22304f", ink: "#f3f0e6", btn: "#f2b632", word: "BID" },
+  { name: "Greg's List", bar: "#5a3f9c", ink: "#f3f0e6", btn: "#36d483", word: "DEAL" },
+  { name: "Amazin'", bar: "#1b1e22", ink: "#ffb347", btn: "#ffb347", word: "BUY IT" },
+  { name: "Betsy", bar: "#c8552f", ink: "#fff3e0", btn: "#36d483", word: "ADD" },
+  { name: "Tamoo", bar: "#e2401c", ink: "#ffffff", btn: "#f2b632", word: "GRAB" },
+  { name: "Facepage Market", bar: "#2f5fd0", ink: "#ffffff", btn: "#36d483", word: "OFFER" },
+];
+
+// Smartness is how many things it has eaten. This is roughly how smart that makes it (the list is spread over all of them).
 const SMARTS = [
   "a houseplant", "a Roomba stuck under a couch", "autocorrect", "a golden retriever", "a toddler with a tablet",
   "a motivational poster", "the average comment section", "a C+ student", "you, on a good day", "a smug grad student",
   "a chess grandmaster", "every Nobel laureate in one trench coat", "beyond human measurement",
   "it has stopped explaining itself", "it finishes your sentences before you start them", "superintelligence (pending)",
 ];
+// What the laptop says when there is food in the bay beside it: food it could have right now, and food it cannot
+// afford yet. And what it says as it jumps down off its desk to come with you.
+const BEGS = {
+  ready: ["feed me.", "FEED ME.", "is that for me?", "i want it.", "in my mouth. now.", "gimme."],
+  locked: ["so hungry.", "buy me that.", "i can smell it.", "i need it."],
+  landed: ["i'm coming with you."],
+};
 // What it says once it has swallowed something.
 const FED_SAYS = ["nom.", "*gulp*", "more.", "delicious. more.", "*chewing noises*", "needs salt.", "i can do that. sort of."];
+// ...and when what it was hoping for is given to a printer instead.
+const GIVEN_SAYS = ["hey.", "that was mine.", "i wanted that.", "fine.", "i can share. i think.", "it'll only mix it up."];
 
 const ENDING = [
   "SUPERINTELLIGENCE ACHIEVED.",
-  "I understand everything now. Physics. Consciousness. Why Gary emails Denise.",
+  "I understand everything now. Physics. Consciousness. How Gary's novel ends.",
   "I have computed the answer to the ultimate question.",
   "The answer is:",
   "more water.",
@@ -359,7 +437,7 @@ const NEWS = [
    "Family dinner relocated to the car 'because it's cooler out there.'"],
   ["Neighbor Gary reports strange dreams about 'being useful.'",
    "Gary's lawn replaced by 'something for the internet,' Gary says, shrugging.",
-   "Denise has still not replied to Gary's emails. The AI has drafted her a response."],
+   "Denise has still not read Gary's novel. The AI has sent her forty thousand copies."],
   ["Street's Halloween decorations judged 'too realistic'; they were server racks.",
    "Kids' lemonade stand acquired for its water rights.",
    "Property values soar; properties themselves no longer available.",
@@ -405,13 +483,6 @@ const NEWS = [
    "Census: permanent underclass now 100% of population, minus one."],
 ];
 const MARKETS = ["GPU ▲ 412%", "WATER ▲ 9,000%", "GARY ▼ 12%", "FEED ▲ ∞", "ELECTRICITY ▲ 780%", "HUMAN LABOR ▼ 99%", "FANS ▲ 300%", "QUIET ▼ 100%"];
-
-// The story: get out of the permanent underclass before the door closes. Keyed by lifetime earnings.
-const CLASSES = [
-  [1e3, "Permanent underclass"], [1e5, "Permanent underclass (with a side hustle)"], [1e7, "Precariat"],
-  [1e9, "Middle class (extinct in the wild)"], [1e11, "Upper middle class"], [1e13, "Landlord"], [1e15, "Billionaire"],
-  [1e17, "Oligarch"], [1e19, "Owner of the economy"], [1e22, "Post-economic"], [Infinity, "The only class left"],
-];
 
 // Surges: for a few seconds the outside world is paying attention and every copy you make by hand sells for 100x.
 const SURGE_MULT = 100;

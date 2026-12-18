@@ -1,10 +1,12 @@
 // ---------- your laptop ----------
-// It sits on the desk where everything started, and stays there as the world zooms out.
+// It starts on the desk where everything started. At the first expansion it jumps down onto the floor
+// (the line), and from then on it is fed there. (There are two of these models, one on the desk in the
+// world and one on the line; only one is ever showing, so it is one laptop.)
 // Its screen is the AI's face: it chomps when you click, watches the cursor, and shows what it
-// currently needs (water, power, GPUs, room). When you carry food toward it, its mouth opens.
+// currently needs (water, power, GPUs, room). While you are carrying food about, its face is just a
+// pair of eyes, watching it.
 // It also has a few party tricks for when you keep clicking it: it jumps, its hinge creaks, it
 // wriggles, its fan spins up, its screen dims.
-// (line.js makes a second one: the close-up that sits on the line once the real one is too small to see.)
 
 export function makeLaptop(THREE) {
   const group = new THREE.Group(); // origin: centre of the base, resting on the desk; the screen faces +z
@@ -96,13 +98,28 @@ export function makeLaptop(THREE) {
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = ctx.strokeStyle = fg;
     ctx.lineCap = ctx.lineJoin = "round";
-    const ox = lookX * 13, oy = lookY * 8, eating = chomp > 0.05, wanting = !eating && agape > 0.04;
-    const kind = eating ? "happy" : wanting ? "wide" : blink > 0 ? "shut" : mood === "hot" || mood === "cramped" ? "squint"
+    const ox = lookX * 13, oy = lookY * 8, eating = chomp > 0.05, watching = !eating && agape > 0.04;
+    if (watching) { // food is being carried about: nothing but a pair of eyes, following it
+      for (const side of [-1, 1]) {
+        const ex = W / 2 + side * 46 + lookX * 10, ey = H / 2 + lookY * 6;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.ellipse(ex, ey, 38, 56, 0, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "#16150f";
+        ctx.beginPath(); ctx.ellipse(ex + lookX * 17, ey + lookY * 24, 18, 26, 0, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(ex + lookX * 17 - 6, ey + lookY * 24 - 9, 5, 0, 6.283); ctx.fill();
+      }
+      ctx.fillStyle = "rgba(0,0,0,0.11)"; // scanlines
+      for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+      mood = real;
+      tex.needsUpdate = true;
+      return;
+    }
+    const kind = eating ? "happy" : blink > 0 ? "shut" : mood === "hot" || mood === "cramped" ? "squint"
       : mood === "dim" ? "sleepy" : mood === "surge" ? "cash" : mood === "want" || mood === "thirsty" || mood === "hungry" ? "wide" : "open";
     for (const side of [-1, 1]) eye(W / 2 + side * 62 + ox, 84 + oy, kind, side);
     const mx = W / 2 + ox * 0.6, my = 152 + oy * 0.6;
     if (eating) rr(mx - 22, my - 14, 44, 14 + 28 * Math.min(1, chomp), 10);
-    else if (wanting) { ctx.beginPath(); ctx.ellipse(mx, my - 8, 15 + 13 * agape, 10 + 22 * agape, 0, 0, 6.283); ctx.fill(); } // open wide
     else if (mood === "hungry") { ctx.beginPath(); ctx.ellipse(mx, my - 4, 15, 12, 0, 0, 6.283); ctx.fill(); }
     else if (mood === "hot") line([[mx - 32, my], [mx - 16, my - 8], [mx, my + 4], [mx + 16, my - 8], [mx + 32, my]], 8);
     else if (mood === "dim") rr(mx - 18, my - 4, 36, 8, 4);
@@ -125,7 +142,7 @@ export function makeLaptop(THREE) {
     poke() { kick = 1; chomp = 1; },                                        // a click from you
     act(name) { trick = name; trickT = 0; },                                // jump | creak | wiggle | fan | dim
     gulp(sec = 0.5) { kick = 1; chomp = 1 + sec * 5.5; },                   // mouth wide open for that long: something is going in
-    gape(k) { agape = Math.max(0, Math.min(1, k)); },                       // food is on its way: 0 shut .. 1 as wide as it goes
+    gape(k) { agape = Math.max(0, Math.min(1, k)); },                       // food is being carried about (anything above 0): it watches it
     tick(dt, lx, ly) {
       t += dt;
       lookX += (lx - lookX) * Math.min(1, dt * 8);
@@ -144,7 +161,7 @@ export function makeLaptop(THREE) {
       body.rotation.y = trick === "wiggle" && u < 0.7 ? Math.sin(u * 30) * 0.16 * (1 - u / 0.7) : 0;
       lid.rotation.x = -0.24 + (trick === "creak" && u < 0.9 ? Math.sin(u * 16) * 0.3 * (1 - u / 0.9) : 0);
       dimmed = trick === "dim" && u < 1;
-      const now = [mood, dimmed, Math.round(chomp * 5), blink > 0, Math.round(lookX * 6), Math.round(lookY * 6), blinkOn(), Math.round(agape * 8)].join();
+      const now = [mood, dimmed, Math.round(chomp * 5), blink > 0, Math.round(lookX * (agape > 0.04 ? 24 : 6)), Math.round(lookY * (agape > 0.04 ? 24 : 6)), blinkOn(), agape > 0.04].join();
       if (now !== sig) { sig = now; draw(); } // only repaint the face when something on it changed
     },
   };

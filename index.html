@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Intelligence Clicker · Escape the Permanent Underclass</title>
-<meta name="description" content="Escape the permanent underclass by feeding everything you can find to a very thirsty AI, selling its terrible copies to the internet, and turning your mom's house and eventually the entire planet into its data center. A free incremental game.">
-<meta property="og:title" content="Intelligence Clicker · Escape the Permanent Underclass">
+<title>Intelligence Clicker</title>
+<meta name="description" content="Feed everything you can find to a very thirsty AI, sell its terrible copies to the internet, and turn your mom's house and eventually the entire planet into its data center. A free incremental game.">
+<meta property="og:title" content="Intelligence Clicker">
 <meta property="og:description" content="Turn your laptop, your mom's house, and eventually the whole planet into a data center for a very thirsty AI.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://perm-underclass.com/">
@@ -24,12 +24,10 @@
       <div class="big" id="money">$0</div>
       <div class="rate"><b id="rateNum"></b><span id="moneyRate">It has nothing to copy yet.</span></div>
       <div class="streams" id="streams">
-        <span id="printWrap">Printers <b id="printRate"></b></span>
-        <span id="crateWrap">GPU crates <b id="gpuRate"></b></span>
-        <span id="handWrap">By hand <b id="handRate"></b> a copy</span>
+        <span><b id="copiesNum"></b> <span id="copyUnit">copies a second</span> at <b id="priceNum"></b> each</span>
+        <span>Each click makes <b id="handRate"></b> <span id="handUnit">copies</span></span>
       </div>
       <div class="sub" id="promptRate"></div>
-      <div class="classline">Class: <b id="classLine">Permanent underclass</b></div>
       <div class="warn" id="effNote"></div>
     </div>
 
@@ -38,7 +36,8 @@
       <span class="feed-sub" id="feedSub"></span>
     </button>
 
-    <!-- the loop: drag the next thing into the laptop, and a printer on the line starts making bad copies of it -->
+    <!-- the loop: drag the next new thing into the laptop, and a printer on the line starts making bad copies of it.
+         (Printers that could learn something better hold it out on a tag of their own: the scene makes those.) -->
     <button class="feedcard tag" id="feedCard" type="button">
       <span class="fc-art" id="feedArt"></span>
       <span class="fc-text"><b id="feedName"></b><em id="feedDesc"></em><span class="fc-fx" id="feedFx"></span></span>
@@ -50,11 +49,11 @@
     <div class="panel" id="infra">
       <div class="row" id="rowGpu">
         <div class="read">
-          <span class="read-name">GPUs</span>
+          <span class="read-name" id="gpuName">GPUs</span>
           <span class="read-val"><span id="gpuCount">0</span> of <span id="gpuCap">5</span></span>
           <span class="meter"><i id="gpuBar"></i></span>
         </div>
-        <div class="hint">A GPU is a machine that ships copies by the crate, all day, without you. Every one also makes each copy sell for more.</div>
+        <div class="hint">GPUs make your printers print more copies. The more GPUs, the more copies.</div>
         <div class="btns"><button id="gpuA" class="key" type="button"></button><button id="gpuMax" class="key" type="button"></button></div>
         <label class="auto hidden" id="autoGpuWrap"><input type="checkbox" id="autoGpu"><span>Auto</span></label>
       </div>
@@ -141,8 +140,8 @@
 
 <div class="overlay hidden" id="intro">
   <div class="ending-box">
-    <p>THE PERMANENT UNDERCLASS</p>
-    <p>They say superintelligence is coming. Whoever owns it owns everything. Everyone else gets locked in at the bottom, forever.</p>
+    <p>Intelligence Clicker</p>
+    <p>They say superintelligence is coming, and whoever builds it first wins.</p>
     <p>You have a laptop and zero dollars.</p>
     <p>Those lab nerds have a head start, but they don't know your mom doesn't check the electric bill.</p>
     <div class="btns"><button id="introGo" class="key" type="button">Start clicking</button></div>
@@ -163,6 +162,7 @@
 <div class="tip hidden" id="tip"></div>
 
 <script src="js/data.js"></script>
+<script src="js/sprites.js"></script>
 <script src="js/art.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>
