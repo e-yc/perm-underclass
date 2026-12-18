@@ -3,20 +3,21 @@
 // drawn over the world and stays put on screen, so it looks the same at every scale while the territory
 // behind it zooms out from a desk to a planet. Left to right:
 //
-//   the bay        a ring painted on the floor, with the next thing it wants standing in it and its price
-//                  hanging off it. If it is somewhere you do not own yet, only its shadow stands there.
-//                  Picking it up is buying it: the money leaves there and then, the ring turns green, and it
-//                  is yours. Where you put it is the choice: into the laptop's mouth, and it gets a printer
-//                  of its own; or onto a printer you already have of the same kind, which adds it to
-//                  everything else it has been given. While it is in your hand, each place it could go is
-//                  marked with an arrow and with what it would earn there. (The page puts a sign beside the bay.)
-//   the laptop     it starts on its desk, out in the world. At the first expansion it jumps down here, and
-//                  it is fed here from then on. While you carry food about, its face is a pair of eyes
-//                  that follow it.
-//   the printers   each is an old desktop computer. Its monitor shows what it has been given: one thing, or,
-//                  if it has been given several, each of them in turn, one turning over into the next in
-//                  blocks. Bad copies come out of a mouth in the case and down a slide onto the belt: of
-//                  the one thing, or of all of them mixed together.
+//   the bay        a pedestal of pale stone, coming up out of the dark, with the next thing it wants standing
+//                  on it and its price on a tag tied to the pedestal. If it is somewhere you do not own yet, only its shadow stands there.
+//                  Picking it up is buying it: the money leaves there and then, its price comes off, and it
+//                  is yours (it bobs on its pedestal until it is put somewhere). Where you put it is the choice: into an empty PC, and that PC becomes a printer
+//                  of it; or onto a printer you already have of the same kind, which adds it to everything
+//                  else that one has been given. While it is in your hand, each place it could go is marked
+//                  with an arrow and with what it would earn there. (The page hangs a sign over the bay.)
+//   the PCs        each is an old desktop computer, and each one is bought: after the last of them stands the
+//                  next one, still in its box, with its price on it, and a click on that buys it. A new one stands
+//                  empty, its screen asking for something, until something is dragged into it. From then on
+//                  it is a printer, and a model: it has a name and a version, lettered on a strip of label
+//                  tape stuck across its case, and the version goes up each time it is given something more. Its monitor
+//                  shows what it has been given: one thing, or, if it has been given several, what they are
+//                  together. Bad copies come out of a mouth in the case and down a slide onto the belt: of
+//                  the one thing, or of two of its things as one.
 //   the belt       it carries the copies: the printers', and the ones you make by clicking, which pop
 //                  out wherever you clicked and are thrown onto it.
 //   THE INTERNET   the biggest computer on the line, at the end of the belt. Its screen is a shop that buys
@@ -30,11 +31,9 @@
 // toward you. scene.js draws it after the world and tells it where things in the world are on screen.
 
 import * as THREE from "../vendor/three.module.min.js";
-import { makeLaptop } from "./hero.js";
 
 const TILT = 0.56, CE = Math.cos(TILT), SE = Math.sin(TILT), KX = 0.3;
-const PAD_X = 42, SEAT_X = 132, X0 = 192;            // along it: the bay, the laptop's seat, where the belt starts
-const SEAT_Z = -6;                                   // ...and how far back the laptop sits
+const PAD_X = 50, X0 = 176;                          // along it: the bay, and where the belt starts
 const ZA = 4;                                        // across it: the belt (the printers stand behind it)
 const ZBACK = 58, ZFRONT = 44;                       // how far the floor runs behind the middle of the line, and in front of it
 const BELT_D = 28, BELT_H = 8;
@@ -50,13 +49,15 @@ const mix = (a, b, k) => a + (b - a) * k;
 const backOut = (k) => { const c = 1.9, u = k - 1; return 1 + (c + 1) * u * u * u + c * u * u; }; // overshoots, then settles
 
 // hooks: sold(d) something reached the internet. d = { tok, kind, gold, x, y (page position of where the money appears),
-//                worth (what this copy's quality and extras do to its price), art (what it is a copy of) }; the page fills in d.price, the words for
-//                what it fetched, to go on the shop's screen
+//                worth (what this copy's quality and extras do to its price), art (what it is a copy of), item (what it came out as),
+//                by (the model that printed it), shop (where it sold), snap() (a picture of it) }; the page fills in d.price, the
+//                words for what it fetched, to go on the shop's screen
 //        item(art) what a copy of that thing has come out as: { name, stars, mods, x } (see rollItem in game.js)
 //        buy(at) you have picked the food up for the first time: the page pays for it and answers whether it could. at: where, on the page
-//        eat() the food was dropped in the mouth and swallowed;  hint(why) it was poked instead of dragged, or is not ready
-//        say(why) the laptop has something to say: "ready" | "locked" about the food in the bay, "landed" as it comes down off its desk
-//        give(id) the food was dropped on that printer (the id of what opened it), and has gone into it
+//        eat() the food was dropped into an empty PC, and has gone in;  give(id) ...or onto that printer (the id of what opened it)
+//        hint(why) it was poked instead of dragged, or is not ready, or there is no PC it could go into ("nopc")
+//        say(why) the machine has something to say about the food in the bay: "ready" | "locked"
+//        hold(on) the food is in your hand, or no longer is
 export function makeLine(canvas, hooks) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(0, 1, 1, 0, 1, 9000); // one unit is one pixel; y runs up from the bottom edge
@@ -78,7 +79,7 @@ export function makeLine(canvas, hooks) {
   const toScreen = (x, y, z, out) => out.set(ax + s * (x + KX * z), ay + s * (y * CE - z * SE), 0);
   // the point on the upright sheet at depth z that is drawn at (X, Y): anything on screen can be reached this way
   const toLocal = (X, Y, z, out) => out.set((X - ax) / s - KX * z, ((Y - ay) / s + z * SE) / CE, z);
-  const line = { scene, camera, h: 130, horizon: 80, gape: 0 };
+  const line = { scene, camera, h: 130, horizon: 80 };
 
   // ----- parts -----
   const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 28), QUAD = new THREE.PlaneGeometry(1, 1);
@@ -283,17 +284,9 @@ export function makeLine(canvas, hooks) {
   for (let i = 0; i < 6; i++) leds.push(put(net, glow(CASH), 3.2, 1.8, 0.6, NX + 5 + i * 6.6, SCREEN_Y + SCREEN_H / 2 + 8, NZ - 8));
   drawPage(); drawStamp();
   if (document.fonts && document.fonts.load) { // it is lettered again once its typefaces have arrived
-    Promise.all([document.fonts.load('800 60px "Big Shoulders"'), document.fonts.load('900 96px "Big Shoulders"')]).then(() => { drawPage(); drawStamp(); }, () => {});
+    Promise.all([document.fonts.load('800 60px "Big Shoulders"'), document.fonts.load('900 96px "Big Shoulders"'), document.fonts.load('700 12px "Big Shoulders"')]).then(() => { drawPage(); drawStamp(); for (const p of printers) letter(p); food.tag.key = crateTag.key = ""; dirty = true; }, () => {});
   }
   let netKick = 0, click = 0, stamped = 0;
-
-  // Your laptop, once it has come down off its desk.
-  const pet = makeLaptop(THREE);
-  root.add(pet.group);
-  pet.group.position.set(SEAT_X, 0, SEAT_Z);
-  pet.group.visible = false;
-  let petK = 0, petFrom = null, stageSeen = -1, begT = 2.5; // petK: 0 still on its desk .. 1 down here. petFrom: where on screen it jumped from, and how big it was there
-  line.pet = pet;
 
   // ----- drawings of the things it eats -----
   // On the floor they are cut out like stickers, with a white edge, so they read against the dark and against each other.
@@ -341,9 +334,10 @@ export function makeLine(canvas, hooks) {
       delete mixes[key];
     }
   }
-  // What is on a printer's monitor: everything it has been given, one thing after another. Each holds for a moment, then
-  // breaks up into blocks that turn over, a few at a time, into the next.
-  const SHOW = 64, HOLD = 1.5, TURN = 0.45;
+  // What is on a printer's monitor: the thing it was given or, if it has been given several, what they are together
+  // (Art.amalgam: the two of them drawn as one, or more than two stuck in a clump). When it is given something more,
+  // what was there breaks up into blocks that turn over, a few at a time, into what it is now.
+  const SHOW = 64, TURN = 0.45;
   const ORDER = [...Array(64).keys()].sort((a, b) => ((a * 37 + 11) % 64) - ((b * 37 + 11) % 64)); // the order the blocks go in: scattered, and the same every time
   const stills = {}; // art -> the thing itself, a screen pixel to each of its own
   const still = (art) => stills[art] || (stills[art] = (() => {
@@ -353,6 +347,19 @@ export function makeLine(canvas, hooks) {
     x.drawImage(Art.make(art, 0, 64), 0, 0, SHOW, SHOW);
     return c;
   })());
+  // Nothing in it yet: on its screen, the corners of an empty frame and a question mark, in the amber of every light here.
+  // (The shop's screen says "nothing sold yet" the same way.)
+  const QUERY = [".XXXX.", "XX..XX", "....XX", "...XX.", "..XX..", "......", "..XX.."];
+  function showEmpty(p) {
+    const x = p.shown.image.getContext("2d");
+    x.clearRect(0, 0, SHOW, SHOW);
+    x.fillStyle = "#7a5f2c";
+    for (const [fx, fy] of [[6, 6], [48, 6], [6, 56], [48, 56]]) x.fillRect(fx, fy, 10, 2);
+    for (const [fx, fy] of [[6, 6], [56, 6], [6, 48], [56, 48]]) x.fillRect(fx, fy, 2, 10);
+    x.fillStyle = "#ffb347";
+    QUERY.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === "X") x.fillRect(20 + i * 4, 18 + j * 4, 4, 4); }));
+    p.shown.needsUpdate = true;
+  }
   function showOn(p, a, b, n) { // a on its screen; with b and n, the first n of the 64 blocks turned over to b
     const x = p.shown.image.getContext("2d");
     x.clearRect(0, 0, SHOW, SHOW);
@@ -366,26 +373,84 @@ export function makeLine(canvas, hooks) {
   }
 
   // ----- the next new thing to feed it -----
-  // It stands in the bay: a ring painted on the floor beside the laptop.
+  // It stands in the bay: on a pedestal at the near end of the line, with its price tied to the pedestal.
   // state: "locked" too dear · "ready" you can afford it · "owned" bought, and yours to feed · "mystery" it is somewhere
-  // you do not own yet.   st: "" at rest · "drag" in your hand · "eat" going down · "back" on its way back
-  const FOOD = 66;
+  // you do not own yet.   st: "" at rest · "drag" in your hand · "give" going into a PC · "back" on its way back
+  const FOOD = 58, PLINTH = 32; // how big it stands, and how tall the pedestal under it is
+  // A price tag: a paper label on a string, tied to the thing it is the price of and hanging off it, a little crooked.
+  // As long as what it says. Grey paper while that cannot be afforded; green when it can, and then it swings.
+  const TAG_H = 17.5, TAG_TILT = -0.07;
+  function makeTag(parent, x, y, z) { // (x, y, z): where its string is tied on
+    const c = blank(), tex = texOf(c), g = new THREE.Group();
+    tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+    g.position.set(x, y, z);
+    g.rotation.z = TAG_TILT;
+    parent.add(g);
+    put(g, glow("#4b4f56"), 0.7, 4.6, 0.3, 0, -4.6, 0);                                                              // the string
+    const m = face(g, QUAD, new THREE.MeshBasicMaterial({ map: tex, transparent: true }), 40, TAG_H, 1, 0, -3.6 - TAG_H / 2, 0.25); // the label: the string goes through its corner
+    g.visible = false;
+    return { g, m, c, tex, key: "" };
+  }
+  // Letter it, at the size it is drawn on screen (k: how many pixels to one of its units): what it says, and whether that
+  // can be afforded ("ready"), cannot ("locked"), or is neither. Nothing to say: it is taken off.
+  function priceTag(t, words, state, k) {
+    t.g.visible = !!words;
+    const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1)), h = Math.max(6, Math.round(TAG_H * k * CE * dpr)), key = words + "|" + state + "|" + h;
+    if (!words || key === t.key) return;
+    t.key = key;
+    const c = t.c, x = c.getContext("2d"), px = h * 0.8, font = `700 ${px.toFixed(1)}px ${FONT}`;
+    x.font = font;
+    const tw = x.measureText(words).width, w = Math.max(h * 2, Math.round(tw + h * 1.25)), wide = w / (k * dpr); // as long as its words, with room for the hole
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; t.tex.dispose(); }
+    t.m.scale.x = wide; t.m.position.x = wide / 2 - 4.2;
+    x.clearRect(0, 0, w, h);
+    x.fillStyle = state === "ready" ? CASH : state === "locked" ? "#c9c7bd" : PAPER;
+    x.beginPath(); if (x.roundRect) x.roundRect(0, 0, w, h, h * 0.2); else x.rect(0, 0, w, h); x.fill();
+    x.fillStyle = FLOOR;
+    x.beginPath(); x.arc(h * 0.42, h * 0.4, h * 0.13, 0, 6.2832); x.fill();                                           // the hole its string goes through
+    x.font = font; x.textBaseline = "middle"; x.textAlign = "left";
+    x.fillText(words, h * 0.8, h * 0.56);
+    t.tex.needsUpdate = true;
+  }
   const food = (() => {
-    const paint = new THREE.MeshBasicMaterial({ color: PAINT, transparent: true, depthWrite: false });
-    const dark = new THREE.MeshBasicMaterial({ color: "#20242a", transparent: true, depthWrite: false });
-    face(root, DISC, dark, 56, 1, 56, PAD_X, 0.3, 6);
-    face(root, RING, paint, 68, 1, 68, PAD_X, 0.5, 6);
-    const ring = face(root, RING, new THREE.MeshBasicMaterial({ color: CASH, transparent: true, opacity: 0, depthWrite: false }), 68, 1, 68, PAD_X, 0.8, 6);
+    // The pedestal it stands on: a gallery plinth of pale stone, a slab on a column. The stone is flecked, with a seam or
+    // two running through it. The column has no foot: toward the floor it fades away, so it comes up out of the dark.
+    const stone = (x, w, h) => {
+      let r = 12345;
+      const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 4294967296; };
+      x.fillStyle = "#efeadd"; x.fillRect(0, 0, w, h);
+      for (const [y, t] of [[0.18, 2], [0.47, 1], [0.7, 2]]) { x.fillStyle = "rgba(122, 112, 92, 0.1)"; x.fillRect(0, Math.round(h * y + rnd() * 3), w, t); } // seams
+      for (let i = 0; i < w * h / 26; i++) { // flecks, a few dark and a few light
+        const dark = rnd() < 0.62, big = rnd() < 0.25 ? 2 : 1;
+        x.fillStyle = dark ? `rgba(110, 100, 82, ${(0.1 + rnd() * 0.16).toFixed(2)})` : `rgba(255, 255, 255, ${(0.3 + rnd() * 0.4).toFixed(2)})`;
+        x.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), big, 1);
+      }
+    };
+    const slab = new THREE.MeshLambertMaterial({ map: painted((x) => stone(x, 96, 48), 96, 48) });
+    const shaft = new THREE.MeshLambertMaterial({ transparent: true, map: painted((x) => {
+      stone(x, 96, 128);
+      const fade = x.createLinearGradient(0, 128 * 0.36, 0, 128); // from a third of the way down, it thins out to nothing
+      fade.addColorStop(0, "rgba(0, 0, 0, 0)"); fade.addColorStop(0.55, "rgba(0, 0, 0, 0.6)"); fade.addColorStop(0.9, "rgba(0, 0, 0, 1)"); fade.addColorStop(1, "rgba(0, 0, 0, 1)");
+      x.globalCompositeOperation = "destination-out";
+      x.fillStyle = fade; x.fillRect(0, 128 * 0.36, 96, 128);
+    }, 96, 128) });
+    const plinth = new THREE.Group();
+    plinth.position.set(PAD_X, 0, 6);
+    root.add(plinth);
+    put(plinth, [shaft, shaft, slab, slab, shaft, shaft], 43, PLINTH - 3, 25, 0, 0, 0); // (its four sides fade; its ends do not)
+    put(plinth, slab, 50, 3, 30, 0, PLINTH - 3, 0);
+    const shade = face(plinth, DISC, new THREE.MeshBasicMaterial({ color: "#5d5747", transparent: true, opacity: 0, depthWrite: false }), 30, 1, 14, 0, PLINTH + 0.15, 0); // its shadow on the slab: it floats a little
+    const tag = makeTag(root, 0, 0, 0); // its price, tied to the thing itself and hanging down in front of the pedestal
     const mat = new THREE.MeshBasicMaterial({ map: BLANK, transparent: true, alphaTest: 0.03 });
     const m = face(root, QUAD, mat, 1, 1, 1, 0, 0, 0);
     m.visible = false;
-    return { x: PAD_X, m, mat, paint, dark, ring, tag: null, tagOff: false, box: { x: 0, y: 0, hw: 0, hh: 0 }, show: 1,
+    return { x: PAD_X, m, mat, tag, shade, label: "", box: { x: 0, y: 0, hw: 0, hh: 0 }, show: 1,
       art: null, state: "", st: "", t: 0, pop: 1, shake: 0, hop: 0, fx: 0, fy: 0, teach: false };
   })();
   const foods = [food];
-  let carried = null, looked = false; // it is in your hand (or on its way down); the pointer is over it
+  let carried = null, looked = false; // it is in your hand (or on its way into a PC); the pointer is over it
+  let begT = 2.5, wasHeld = false;
   const drag = { X: 0, Y: 0, vx: 0, x0: 0, y0: 0 };
-  const mouth = { x: 0, y: 0, reach: 100 };
   // the mark on the floor for what the thing in your hand would do: where its printer would stand, with an arrow bobbing over it
   const spot = face(root, RING, new THREE.MeshBasicMaterial({ color: CASH, transparent: true, opacity: 0, depthWrite: false }), 60, 1, 60, 0, 0.9, 0);
   const arrow = face(root, QUAD, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false, map: painted((x) => {
@@ -396,30 +461,40 @@ export function makeLine(canvas, hooks) {
   }, 64, 64) }), 1, 1, 1, 0, 0, 0);
   arrow.renderOrder = 6;
   let spotK = 0;
-  // What it could do, while it is in your hand: drops.fresh, a printer of its own (words for what that would earn, or null
-  // if there is no room for one); drops.into, the printers it could be given to and what it would earn in each.
+  // What it could do, while it is in your hand: drops.fresh, become a printer of its own in the empty PC (or null if
+  // there is none); drops.into, the printers it could be mixed into. For each, the words for it: { short: what it would
+  // earn there, full: that and what the model would then be called }. The full words show on the one it is held over.
   let drops = null, notesDim = false;
-  // The printer the thing in your hand is over, of those it could be given to. It need not be right on it: the nearest
-  // one within reach counts (they are small, on a phone), unless the laptop's mouth is nearer still.
+  const takes = (p) => !!drops && (p.empty ? drops.fresh != null : drops.into[p.id] != null); // could it go into this PC?
+  // The PC the thing in your hand is over, of those it could go into. It need not be right on it: the nearest one
+  // within reach counts (they are small, on a phone).
   function aimed() {
     if (!drops) return null;
     let best = null, least = 1;
     for (const p of printers) {
-      if (drops.into[p.id] == null || p.k < 1) continue;
+      if (!takes(p) || p.k < 1) continue;
       const d = Math.hypot(drag.X - p.box.x, drag.Y - p.box.y) / Math.max(46, p.box.hw + 26);
       if (d < least) { least = d; best = p; }
     }
-    return best && Math.hypot(drag.X - mouth.x, drag.Y - mouth.y) / mouth.reach >= least ? best : null;
+    return best;
   }
   const marks = [arrow]; // one over each place it could go
-  for (let i = 1; i < 7; i++) { const m = new THREE.Mesh(QUAD, arrow.material); m.renderOrder = 6; m.visible = false; root.add(m); marks.push(m); }
+  let pcPitch = 66; // how far apart the PCs stand, as they are laid out now
+  const ruler = document.createElement("canvas").getContext("2d"), wides = {};
+  const noteWide = (text) => { // how wide a note with these words on it is, in pixels (see .droptag in the page's styles)
+    if (wides[text] == null) { if (!ruler) return text.length * 8 + 14; ruler.font = '700 14px "Big Shoulders", "Arial Narrow", Arial, sans-serif'; wides[text] = ruler.measureText(text).width + text.length * 0.3 + 13; }
+    return wides[text];
+  };
+  for (let i = 1; i < 13; i++) { const m = new THREE.Mesh(QUAD, arrow.material); m.renderOrder = 6; m.visible = false; root.add(m); marks.push(m); }
 
-  // ----- printers -----
-  const printers = [];
+  // ----- the PCs -----
+  const printers = []; // every PC that has been bought: the printers, and after them any that stand empty
   let synced = false;
-  // Each printer is an old desktop computer. What it prints is up on its monitor. The copies come out of a mouth
-  // in the front of the case and go down a slide, in the printer's own colour, onto the belt.
-  const CASE_W = 46, CASE_H = 24, CASE_D = 28, FZ = CASE_D / 2;      // the case, and where its front face is
+  // Each is an old desktop computer. What it prints is up on its monitor. The copies come out of a mouth in the
+  // front of the case and go down a slide, in the printer's own colour, onto the belt. One with nothing in it yet
+  // has an empty frame on its screen instead, and a question mark.
+  const CASE_W = 46, CASE_H = 37, CASE_D = 28, FZ = CASE_D / 2;      // the case, and where its front face is
+  const TAPE_W = 42, TAPE_H = 11, TAPE_Y = 30.4;                     // the strip of label tape with its name on: across the front of the case, over the chute and under the monitor
   const DARK = "#15140f";                                            // a screen with nothing on it
   const FACE_Z = -20;                                                // ...which stands this far back, clear of the belt, whatever size it is
   const OUT_X = -5, OUT_Y = 18.6;                                    // the middle of the mouth, on that face
@@ -432,9 +507,10 @@ export function makeLine(canvas, hooks) {
     }, 64, 64);
     return new THREE.MeshLambertMaterial({ map: t });
   };
-  // q: { id (of the thing that opened it), items (everything it has been given: their pictures' names, that first), rate }
+  // q: { id (of the thing that opened it), items (everything it has been given: their pictures' names, that first), rate },
+  // or nothing: an empty PC
   function addPrinter(q, instant) {
-    const { id, rate } = q, items = q.items.slice(), tier = items.length;
+    const empty = !q, id = q ? q.id : null, rate = q ? q.rate : 0, items = q ? q.items.slice() : [], tier = items.length;
     const g = new THREE.Group(), body = new THREE.Group(), sign = new THREE.Group();
     root.add(g); g.add(body, sign);
     const paint = COLORS[printers.length % COLORS.length];
@@ -469,21 +545,98 @@ export function makeLine(canvas, hooks) {
     view.width = view.height = SHOW;
     const shown = texOf(view);
     shown.magFilter = THREE.NearestFilter;
-    const pic = face(sign, QUAD, new THREE.MeshBasicMaterial({ map: shown, transparent: true }), 22.4, 22.4, 1, 0, 20.5, 7.45);
+    const pic = face(sign, QUAD, new THREE.MeshBasicMaterial({ map: shown, transparent: true }), 20.6, 20.6, 1, 0, 21.4, 7.45); // (a little high on the screen: its name is stuck on underneath)
     put(sign, glow(CASH), 2, 1.2, 0.5, 15.5, 6.5, 7);
-    const made = { id, items, rate, tier, g, body, sign, pic, shown, back, at: 0, turn: Math.random() * HOLD, turned: 0, led, slide, screen, buzz: 0, lit: 0, near: 0, k: instant ? 1 : 0, squash: 0,
+    // What the model is called and its version, on a strip of label tape stuck across the front of the case, over the
+    // chute and under the monitor, not quite straight. It is part of the machine: it squashes when the machine does.
+    const tapeC = blank(), tapeTex = texOf(tapeC);
+    tapeTex.generateMipmaps = false; tapeTex.minFilter = THREE.LinearFilter;
+    const tape = face(body, QUAD, new THREE.MeshBasicMaterial({ map: tapeTex, transparent: true }), TAPE_W, TAPE_H, 1, 0, TAPE_Y, FZ + 0.3);
+    tape.rotation.z = ((printers.length * 7) % 5 - 2) * 0.012;
+    tape.visible = false;
+    const made = { id, items, rate, tier, empty, tape, tapeC, tapeTex, old: "", retitle: 1, name: "", ver: "", face: empty ? "" : Art.amalgam(items), was: "", g, body, sign, pic, shown, back, at: 0, turn: 0, turned: 0, led, slide, screen, buzz: 0, lit: 0, near: 0, k: instant ? 1 : 0, squash: 0,
       next: 0.3 + Math.random() * 1.2, queue: [], qt: 0, x: 0, fit: 1, box: { x: 0, y: 0, hw: 0, hh: 0 } };
     printers.push(made);
-    showOn(made, items[0]);
+    if (empty) showEmpty(made); else showOn(made, made.face);
     dirty = true;
   }
+  // Letter a printer's tape: its name and version, white on black, at the size it is drawn on screen so the letters
+  // stay sharp. While its version is going up (p.retitle 0..1): the old number, a red line struck through it; then the
+  // old number squeezed out to nothing as the new one, green for a moment, opens up in its place.
+  function letter(p) {
+    p.tape.visible = !!p.name;
+    if (!p.name) return;
+    const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1)), w = Math.max(16, Math.round(TAPE_W * s * p.fit * dpr)), h = Math.max(6, Math.round(TAPE_H * s * p.fit * CE * dpr)); // (never less than twice over: it is stuck on a little crooked, and that needs the room)
+    const c = p.tapeC, x = c.getContext("2d"), k = p.retitle;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; p.tapeTex.dispose(); } // (a texture cannot change size: it is made again)
+    x.clearRect(0, 0, w, h);
+    x.fillStyle = "#1b1e22";
+    x.beginPath(); if (x.roundRect) x.roundRect(0, 0, w, h, h * 0.16); else x.rect(0, 0, w, h); x.fill();
+    x.fillStyle = "rgba(255, 255, 255, 0.16)"; x.fillRect(h * 0.2, Math.max(1, h * 0.09), w - h * 0.4, Math.max(1, Math.round(h * 0.08))); // the shine along the top of it
+    let px = h * 0.86;
+    x.textBaseline = "middle"; x.textAlign = "left";
+    const font = () => { x.font = `700 ${px.toFixed(1)}px ${FONT}`; };
+    font();
+    const gap = () => px * 0.3, wide = (t) => x.measureText(t).width;
+    for (let n = 0; n < 6 && wide(p.name) + gap() + Math.max(wide(p.ver), wide(p.old || "")) > w - h * 0.5; n++) { px *= 0.93; font(); } // (a long name is lettered smaller)
+    const out = k < 1 && p.old ? (k < 0.48 ? 1 : Math.max(0, 1 - (k - 0.48) / 0.24)) : 0, into = k < 1 && p.old ? Math.min(1, Math.max(0, (k - 0.48) / 0.2)) : 1; // how much of the old number is left, and of the new one is there
+    const wn = wide(p.name), wo = wide(p.old || "") * out, wv = wide(p.ver) * into, y = h * 0.55;
+    let at = (w - (wn + gap() + wo + wv)) / 2;
+    x.fillStyle = "#f3f0e6"; x.fillText(p.name, at, y);
+    at += wn + gap();
+    if (wo > 0.5) { // the old number, struck out
+      x.save(); x.beginPath(); x.rect(at, 0, wo, h); x.clip();
+      x.globalAlpha = 0.45 + 0.55 * out; x.fillStyle = "#a0a5a8"; x.fillText(p.old, at, y);
+      x.globalAlpha = 1; x.fillStyle = "#ff6b47"; x.fillRect(at - 1, y - Math.max(1, h * 0.07), (wide(p.old) + 2) * Math.min(1, k / 0.2), Math.max(2, h * 0.14));
+      x.restore();
+      at += wo;
+    }
+    if (wv > 0.5) { // the new one
+      const flash = k < 1 && p.old ? Math.max(0, 1 - (k - 0.68) / 0.32) : 0;
+      x.save(); x.beginPath(); x.rect(at, 0, wv + 1, h); x.clip();
+      x.fillStyle = flash > 0 ? "#36d483" : "#f3f0e6"; x.fillText(p.ver, at, y);
+      if (flash > 0 && flash < 1) { x.globalAlpha = 1 - flash; x.fillStyle = "#f3f0e6"; x.fillText(p.ver, at, y); }
+      x.restore();
+    }
+    p.tapeTex.needsUpdate = true;
+  }
+  // The PC after the last one, which has not been bought yet: it is still in its box, standing where it will stand,
+  // taped shut, with a computer printed on the front and its price hanging off the corner. (The page says what it
+  // costs, and whether that can be afforded: see line.set.) A click on it buys it, and it is unpacked on the spot.
+  const BOX_W = 40, BOX_H = 32, BOX_D = 28;
+  const crate = new THREE.Group();
+  root.add(crate);
+  const cardboard = ["#b98a57", "#a67845", "#efe7d2"].map((c) => ({ m: new THREE.MeshLambertMaterial({ color: c }), c: new THREE.Color(c) })); // the card, its flaps, the tape
+  const [cardM, flapM, tapeM] = cardboard.map((q) => q.m);
+  put(crate, cardM, BOX_W, BOX_H, BOX_D, 0, 0, 0);
+  for (const sd of [-1, 1]) { // the flaps on top, not quite shut
+    const f = put(crate, flapM, BOX_W / 2 - 0.5, 1.3, BOX_D + 0.4, sd * (BOX_W / 4), BOX_H + 0.9, 0);
+    f.rotation.z = -sd * 0.12;
+  }
+  put(crate, tapeM, 5.5, 0.6, BOX_D + 1, 0, BOX_H + 2.5, 0);          // tape along the top...
+  put(crate, tapeM, 5.5, 8, 0.5, 0, BOX_H - 8, BOX_D / 2 + 0.15);     // ...and down the front
+  const inkM = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: painted((x) => { // what is in it, printed on the front
+    x.strokeStyle = x.fillStyle = "#4f3416"; x.lineWidth = 7; x.lineJoin = "round";
+    x.beginPath(); if (x.roundRect) x.roundRect(52, 8, 76, 52, 8); else x.rect(52, 8, 76, 52); x.stroke();   // a monitor
+    x.fillRect(82, 60, 16, 10);                                                                              // on its stand
+    x.beginPath(); if (x.roundRect) x.roundRect(28, 70, 124, 40, 6); else x.rect(28, 70, 124, 40); x.stroke(); // on a case
+    x.fillRect(94, 86, 42, 7);
+    x.beginPath(); x.arc(48, 90, 5, 0, 6.2832); x.fill();
+  }, 180, 120) });
+  face(crate, QUAD, inkM, 27, 18, 1, 0, 11.5, BOX_D / 2 + 0.25);
+  const crateTag = makeTag(crate, -BOX_W / 2 + 2, BOX_H + 2.4, BOX_D / 2 + 0.6); // its price, tied to a flap
+  crateTag.g.scale.setScalar(0.8);
+  crate.visible = false;
+  const ghostBox = { x: 0, y: 0, hw: 0, hh: 0 }, crateAt = { x: 0, fit: 1 };
+  let shopSlot = null, ghostK = 0, ghostHop = 0; // what the page says about it: { label, state: "ready" | "locked" }, or nothing (there is no more to buy just now)
 
   // ----- what rides the belt, and the work the GPUs send -----
   const copies = [], jobs = [];
   for (let i = 0; i < 64; i++) {
     const m = face(root, QUAD, new THREE.MeshBasicMaterial({ map: BLANK, transparent: true, alphaTest: 0.3 }), 1, 1, 1, 0, 0, 0);
     m.visible = false;
-    copies.push({ m, live: false, w: null, st: 0, t: 0, x: 0, lx: 0, X: 0, Y: 0, fx: 0, fy: 0, tok: 0, gold: false, tilt: 0, spin: 0, ph: 0, fit: 1 });
+    copies.push({ m, live: false, w: null, st: 0, t: 0, x: 0, lx: 0, X: 0, Y: 0, fx: 0, fy: 0, tok: 0, gold: false, tilt: 0, spin: 0, ph: 0, fit: 1,
+      zo: i * 0.03 }); // (each a hair nearer than the last: two that overlap never have to fight over which is in front)
   }
   const jobMat = glow("#ffb347"), jobCore = glow("#fff1d0"); // a chip of work: the colour of the lights on the racks
   for (let i = 0; i < 24; i++) {
@@ -504,9 +657,13 @@ export function makeLine(canvas, hooks) {
     netKick = click = 1;
     toScreen(x1 + NX * netS, (NET_TALL * netS) + 12, NET_Z - 20, v); // over the top of it
     const d = { tok, kind, gold, x: rect.left + v.x + (kind === "hand" ? 26 : -26) * s, y: rect.bottom - v.y, worth: it && it.item ? it.item.x : 1, art: it ? it.art : null, price: "" };
-    const item = it && it.pic ? it.item : null;
-    if (item) { const x = SOLD_PIC.getContext("2d"); x.clearRect(0, 0, STK, STK); x.drawImage(it.pic, 0, 0); }
+    const item = it && it.pic ? it.item : null, pic = item ? it.pic : null, from = it ? printers.find((q) => q.items.includes(it.art)) : null;
     after.push(() => {
+      if (item) { const x = SOLD_PIC.getContext("2d"); x.clearRect(0, 0, STK, STK); x.drawImage(pic, 0, 0); }
+      d.item = item;                                             // what it came out as: { name, stars, mods, x }
+      d.by = from && from.name ? from.name + " " + from.ver : ""; // ...the model that printed it
+      d.shop = SHOPS[shop % SHOPS.length].name;                  // ...where it was sold
+      d.snap = () => (item ? SOLD_PIC.toDataURL() : "");         // ...and a picture of it, if the page wants to keep one
       hooks.sold(d); // the page pays for it, and fills in what it fetched
       if (item) { bought = { c: SOLD_PIC, item, price: d.price }; stamped = 1; drawPage(); }
     });
@@ -546,13 +703,12 @@ export function makeLine(canvas, hooks) {
 
   // ----- layout -----
   const boxAt = (b, x, y, z, hw, hh) => { toScreen(x, y, z, v); b.x = v.x; b.y = v.y; b.hw = hw * s; b.hh = hh * s; };
-  const petBox = { x: 0, y: 0, hw: 0, hh: 0 }, netBox = { x: 0, y: 0, hw: 0, hh: 0 };
+  const netBox = { x: 0, y: 0, hw: 0, hh: 0 };
   const hit = (b, X, Y) => Math.abs(X - b.x) <= b.hw && Math.abs(Y - b.y) <= b.hh;
   const host = canvas.parentNode;
   const mk = (cls) => { const el = document.createElement("div"); el.className = cls; host.appendChild(el); return el; };
   // words the page supplies and the line puts in place: the price hanging off the thing in each bay, and what the empty floor is for
   const hintA = mk("lanehint");
-  food.tag = mk("linetag");
   const notes = marks.map(() => { const el = mk("droptag"); el.hidden = true; return { el, key: "" }; }); // what it would earn in each place it could go
   let cssKey = "", lead = 0;
   function frame(env) {
@@ -577,28 +733,33 @@ export function makeLine(canvas, hooks) {
       0, 0, 0, 1);
     root.matrixWorldNeedsUpdate = true;
     horizon = line.horizon = ay + s * SE * ZBACK;                                   // where the floor ends and the world begins
-    line.h = 6 + s * (SE * (ZFRONT + 46) + CE * 78);                                // up to the tops of the printers (the internet, at the far end, stands taller)
+    line.h = 6 + s * (SE * (ZFRONT + 46) + CE * 91);                                // up to the tops of the printers (the internet, at the far end, stands taller)
     floor.scale.set(cw + 4, horizon, 1); floor.position.set(cw / 2, horizon / 2, -3500);
     lip.scale.set(cw + 4, 2, 1); lip.position.set(cw / 2, horizon - 1, -3450);
     net.position.set(x1, 0, NET_Z);
     shapeBelt(beltA);
-    // printers stand along the back of the belt. A few of them are big; a lot of them squeeze up.
-    const n = printers.length, first = X0 + 40, room = x1 - 50 - first, pitch = n > 1 ? Math.min(66, room / (n - 1)) : 66;
+    // The PCs stand along the back of the belt, and after them the box with the next one to buy in it. A few of them are
+    // big; a lot of them squeeze up.
+    const n = printers.length + (shopSlot ? 1 : 0), first = X0 + 40, room = x1 - 50 - first, pitch = n > 1 ? Math.min(66, room / (n - 1)) : 66, fit = clamp(pitch / 54, 0.6, 1.3);
+    pcPitch = pitch;
     printers.forEach((p, i) => {
       p.x = first + i * pitch;
-      p.fit = clamp(pitch / 54, 0.6, 1.3);
+      p.fit = fit;
       p.g.position.set(p.x, 0, FACE_Z - FZ * p.fit);
-      boxAt(p.box, p.x, 30 * p.fit, FACE_Z - FZ * p.fit, 26 * p.fit, 33 * p.fit);
+      boxAt(p.box, p.x, 36 * p.fit, FACE_Z - FZ * p.fit, 26 * p.fit, 39 * p.fit);
+      letter(p); // (its name is lettered at the size it is now drawn)
     });
-    boxAt(petBox, SEAT_X, 26, SEAT_Z - 6, 42, 36);
+    const gx = first + printers.length * pitch;
+    if (shopSlot) { crateAt.x = gx; crateAt.fit = fit; } // (once it is bought it stays where it was, to be flattened by the PC that comes out of it)
+    boxAt(ghostBox, gx, 18 * fit, FACE_Z - (BOX_D / 2) * fit, 25 * fit, 25 * fit);
+    priceTag(crateTag, shopSlot ? shopSlot.label : "", shopSlot ? shopSlot.state : "", s * fit * 0.8);
     boxAt(netBox, x1 + NX * netS, 48 * netS, NET_Z, NX * netS, 50 * netS);
-    boxAt(food.box, PAD_X, 40, 6, 40, 44);
+    boxAt(food.box, PAD_X, 52, 6, 36, 54); // (the thing and its pedestal)
+    priceTag(food.tag, food.label, food.state, s);
     const key = [ax, ay, s, insetB, x1].map((n2) => n2.toFixed(1)).join();
     if (key !== cssKey) {
       cssKey = key;
       const px = (n2) => n2.toFixed(0) + "px";
-      toScreen(PAD_X - 44, 76, 6, v); // hanging off its top corner, clear of the laptop
-      food.tag.style.left = px(v.x); food.tag.style.bottom = px(v.y);
       toScreen(X0 + 6, 0, ZA, v);
       hintA.style.left = px(v.x); hintA.style.bottom = px(v.y); hintA.style.maxWidth = px(Math.max(60, s * (x1 - X0 - 24)));
       host.style.setProperty("--line-top", px(insetB + line.h));
@@ -608,7 +769,7 @@ export function makeLine(canvas, hooks) {
 
   // ----- every frame -----
   // env: { cw, ch, rect, inset, stage, zt (how far through a zoom-out, 1 when still), pointer (page),
-  //        mouth {x,y} the laptop on the desk, heroPx how many pixels one unit of it is there, rack(out) a working rack }
+  //        rack(out) a working rack }
   //        (positions are on the canvas, y up from its bottom edge)
   line.step = (dt, env) => {
     clock += dt;
@@ -634,58 +795,23 @@ export function makeLine(canvas, hooks) {
     hand.scale.set(HAND_W * (1 - 0.1 * jab), HAND_H * (1 - 0.1 * jab), 1);
     leds.forEach((m, i) => { m.material.color.set(Math.sin(clock * (2.2 + i * 0.9) + i * 1.9) > 0.2 ? (i === 4 ? "#ff6b47" : i === 2 ? "#ffb347" : CASH) : "#1a3d2b"); });
 
-    // Your laptop. It is on its desk, out in the world, until the first expansion. Then it jumps down here.
-    const down = env.stage >= 1;
-    if (!down) petK = 0;
-    else if (petK === 0) {
-      if (stageSeen === 0) petFrom = { x: env.mouth.x, y: env.mouth.y, k: Math.max(5, (env.heroPx || 22) / s) }; // it was up on the desk a moment ago
-      else petK = 1;                                                                                             // (a saved game: it came down long ago)
-    }
-    stageSeen = env.stage;
-    if (down && petK < 1) {
-      petK = Math.min(1, petK + dt / 0.9);
-      if (petK >= 1) { pet.poke(); after.push(() => hooks.say && hooks.say("landed")); }
-    }
-    pet.group.visible = petK > 0;
-    if (petK > 0 && petK < 1 && petFrom) { // in the air: off the desk, one turn, and down onto the floor
-      const e = petK * petK * (3 - 2 * petK);
-      toScreen(SEAT_X, 0, SEAT_Z, v2);
-      toLocal(mix(petFrom.x, v2.x, e), mix(petFrom.y, v2.y, e) + Math.sin(petK * Math.PI) * 80, mix(130, SEAT_Z, e), v);
-      pet.group.position.copy(v);
-      pet.group.scale.setScalar(mix(petFrom.k, 22, e));
-      pet.group.rotation.set(0, (1 - e) * -6.283, 0);
-    } else {
-      pet.group.position.set(SEAT_X, 0, SEAT_Z);
-      pet.group.scale.setScalar(22);
-      pet.group.rotation.set(0, 0, 0);
-    }
-    // Its eyes follow the cursor, which is also where the food is while you are carrying it.
+    // Now and then the machine says what it thinks of the thing in the bay.
     const held = !!carried;
     const crave = held || !food.art || food.state === "mystery" ? 0 : food.state === "locked" ? 1 : 2; // food beside it: 1 that it cannot have yet, 2 that it could
-    const lookX = held ? rect.left + drag.X : env.pointer.x, lookY = held ? rect.bottom - drag.Y : env.pointer.y, seen = held || env.pointer.x > -9000;
-    toScreen(SEAT_X, 22, SEAT_Z - 24, v2); // the middle of its face
-    const px = rect.left + v2.x, py = rect.bottom - v2.y, here = petK >= 1;
-    pet.tick(dt, seen ? clamp((lookX - px) / (held ? 170 : 320), -1, 1) : 0, seen ? clamp((lookY - py) / (held ? 170 : 320), -1, 1) : 0);
-    if (petK > 0.5) { mouth.x = v2.x; mouth.y = v2.y - 5 * s; mouth.reach = 62 * s + 18; }
-    else { mouth.x = env.mouth.x; mouth.y = env.mouth.y; mouth.reach = 105; }
-    // and now and then it says so
-    if (crave && (here || !down)) {
+    if (crave) {
       begT -= dt;
       if (begT <= 0) { begT = 7 + Math.random() * 6; const why = crave > 1 ? "ready" : "locked"; after.push(() => hooks.say && hooks.say(why)); }
     } else begT = Math.min(begT, 3);
+    if (held !== wasHeld) { wasHeld = held; after.push(() => hooks.hold && hooks.hold(held)); }
 
     // the next new thing, standing in its ring
-    line.gape = 0;
-    const far = Math.hypot(drag.X - mouth.x, drag.Y - mouth.y), depth = 6, beat = (clock * 0.9) % 1;
+    const depth = 6;
     for (const f of foods) {
       const owned = f.state === "owned", ready = f.state === "ready";
-      f.show += ((f.art ? 1 : 0) - f.show) * Math.min(1, dt * 5); // a ring with nothing to stand in it is not painted
-      f.paint.opacity = f.dark.opacity = f.show;
-      f.paint.color.set(owned ? CASH : PAINT);
-      f.ring.material.opacity = owned && !f.st ? 0.6 * (1 - beat) : 0;
-      f.ring.scale.setScalar(68 + 46 * beat);
-      const off = !!f.st || owned || !f.art; // its price is not showing: it is yours, or it is in your hand
-      if (off !== f.tagOff) { f.tagOff = off; f.tag.classList.toggle("held", off); }
+      // its price hangs off it, unless it is yours or in your hand; when it can be afforded, the tag swings
+      f.tag.g.visible = !!f.label && !f.st && !owned && !!f.art;
+      f.tag.g.rotation.z = TAG_TILT + (ready && !calm ? 0.07 * Math.sin(clock * 5) : 0);
+      f.shade.material.opacity = 0;
       f.m.visible = !!f.art;
       if (!f.art) continue;
       f.t += dt;
@@ -698,36 +824,46 @@ export function makeLine(canvas, hooks) {
         size = 78 / s;
         rot = clamp(-drag.vx * 0.03, -0.5, 0.5);
         drag.vx *= Math.exp(-dt * 9);
-        line.gape = clamp(1.2 - far / 330, 0.22, 1);
-      } else if (f.st === "eat") { // down it goes
-        const k = Math.min(1, f.t / 0.22);
-        toLocal(mix(f.fx, mouth.x, k), mix(f.fy, mouth.y, k), 96, v);
-        size = mix(78 / s, 10, k);
-        rot = k * 5;
-        line.gape = 1;
-        if (k >= 1) { f.art = null; f.st = ""; f.m.visible = false; carried = null; after.push(() => hooks.eat()); }
-      } else if (f.st === "give") { // into the printer you dropped it on
+      } else if (f.st === "give") { // into the PC you dropped it on
         const k = Math.min(1, f.t / 0.2), p = f.to;
         toScreen(p.x, (CASE_H + 20) * p.fit, FACE_Z - FZ * p.fit, v2);
         toLocal(mix(f.fx, v2.x, k), mix(f.fy, v2.y, k), 96, v);
         size = mix(78 / s, 12, k);
         rot = k * -4;
-        if (k >= 1) { const id = p.id; f.art = null; f.st = ""; f.to = null; f.m.visible = false; carried = null; p.squash = 1; p.buzz = 1; after.push(() => hooks.give(id)); }
+        if (k >= 1) { // (an empty one becomes a printer of it; a printer adds it to what it has)
+          const id = p.id, fresh = p.empty;
+          f.art = null; f.st = ""; f.to = null; f.m.visible = false; carried = null; p.squash = 1; p.buzz = 1;
+          after.push(() => (fresh ? hooks.eat() : hooks.give(id)));
+        }
       } else {
         v.set(f.x + Math.sin(f.shake * 26) * 5 * f.shake, 0, depth);
         let lift = 0;
         if (owned) { // yours: it bobs, waiting to be fed
           lift = Math.abs(Math.sin(clock * 3.1)) * 6;
-          if (f.teach && !calm) { // until you have got the idea, it keeps starting off toward the laptop on its own
+          if (f.teach && !calm && printers.some((p) => takes(p))) { // until you have got the idea, it keeps starting off toward the PC on its own
             const u = (clock % 2.8) / 0.95, d = u < 1 ? Math.sin(u * Math.PI) ** 2 * 46 : 0;
-            v.x += d * (env.stage ? 1 : 0.75);
-            lift += d * (env.stage ? 0.12 : 0.7);
+            v.x += d;
+            lift += d * 0.12;
             rot = -d * 0.004;
           }
         } else if (ready && !calm) size *= 1 + 0.04 * Math.sin(clock * 5); // for sale, and you can afford it: it nods at you
+        if (!calm) { // at rest it floats over its pedestal, rising and settling, and rocks a little
+          const slow = f.state === "locked" || f.state === "mystery" ? 0.6 : 1; // (less, when it cannot be had)
+          lift += 3.5 + 2.6 * slow * Math.sin(clock * 2 * slow + 1);
+          rot += 0.05 * slow * Math.sin(clock * 1.3 * slow);
+        }
         lift += Math.sin(Math.min(1, 1 - f.hop) * Math.PI) * 22 * (f.hop > 0 ? 1 : 0);
-        v.y = 6 + size / CE / 2 + lift;
-        if (f.st === "back") { // let go of short of the laptop: it goes back to where it waits
+        v.y = PLINTH + size / CE / 2 + lift;
+        if (!f.st) { // its shadow on the slab, fainter and smaller the higher it is; and its price, tied to its bottom corner
+          const high = Math.min(1, lift / 26);
+          f.shade.material.opacity = 0.34 * (1 - 0.7 * high);
+          f.shade.scale.set(30 * (1 - 0.35 * high), 1, 14 * (1 - 0.35 * high));
+          f.shade.position.x = v.x - f.x;
+          toScreen(v.x - size * 0.3, v.y - (size / CE) * 0.5 + 7, v.z, v2); // (the tag hangs in front of the pedestal, so it is put where that corner is seen from there)
+          toLocal(v2.x, v2.y, 23, v0);
+          f.tag.g.position.copy(v0);
+        }
+        if (f.st === "back") { // let go of short of a PC: it goes back to where it waits
           const k = Math.min(1, f.t / 0.28), e = 1 - (1 - k) * (1 - k);
           toScreen(v.x, v.y, v.z, v2);
           toLocal(mix(f.fx, v2.x, e), mix(f.fy, v2.y, e), mix(96, depth, e), v);
@@ -744,41 +880,61 @@ export function makeLine(canvas, hooks) {
       f.mat.color.set(ghosted ? "#333940" : f.state === "locked" && !f.st ? "#a4a8ac" : "#ffffff");
     }
     // Where it could go, marked while it is in your hand (and, fainter, while your pointer is on it): a ring on the floor
-    // where a printer of its own would stand, and an arrow over that and over every printer it could be given to
+    // under the empty PC, if it may have that one, and an arrow over that and over every printer it could be given to
     // instead, each with what it would earn there.
     const mark = drops && food.art && food.state !== "mystery" ? (carried ? 1 : looked && !food.st ? 0.5 : 0) : 0;
     spotK += (mark - spotK) * Math.min(1, dt * 8);
     let used = 0, over = null;
-    const point = (x, y, z, k, words) => { // an arrow over that spot, and its words over the arrow
-      const m = marks[used], note = notes[used++], bob = calm ? 0 : 5 * Math.abs(Math.sin(clock * 5 + x * 0.05));
+    const point = (x, y, z, k, words, front, lift) => { // an arrow over that spot, and its words over the arrow, lifted that many pixels
+      const m = marks[used], note = notes[used], bob = calm ? 0 : 5 * Math.abs(Math.sin(clock * 5 + x * 0.05));
       m.position.set(x, y + bob, z);
       m.scale.set(20 * k, (20 * k) / CE, 1);
       m.visible = true;
       toScreen(x, y + 14 * k, z, v);
-      const key = words + "|" + Math.round(v.x) + "|" + Math.round(v.y);
-      if (note.key !== key) { note.key = key; note.el.textContent = words; note.el.style.left = Math.round(v.x) + "px"; note.el.style.bottom = Math.round(v.y) + "px"; }
+      const key = words + "|" + Math.round(v.x) + "|" + Math.round(v.y + lift) + "|" + front;
+      if (note.key !== key) { note.key = key; note.el.textContent = words; note.el.style.left = Math.round(v.x) + "px"; note.el.style.bottom = Math.round(v.y + lift) + "px"; note.el.classList.toggle("over", !!front); }
       note.el.hidden = !words;
+      used++;
     };
+    let fresh = null; // the empty PC it could have
     if (mark) {
       if (carried && carried.st === "drag") over = aimed();
-      if (drops.fresh != null) {
-        const n = printers.length, first = X0 + 40, pitch = n ? Math.min(66, (x1 - 50 - first) / n) : 66, sf = clamp(pitch / 54, 0.6, 1.3);
-        spot.position.set(first + n * pitch, 0.9, FACE_Z - FZ * sf + 2);
-        spot.scale.setScalar(62 * sf * (1 + 0.07 * Math.sin(clock * 6)));
-        point(first + n * pitch, 26 * sf, FACE_Z, sf, drops.fresh);
+      const where = [];
+      for (const p of printers) {
+        if (!takes(p) || where.length >= marks.length) continue;
+        if (p.empty) { if (fresh) continue; fresh = p; spot.position.set(p.x, 0.9, FACE_Z - FZ * p.fit + 2); spot.scale.setScalar(62 * p.fit * (1 + 0.07 * Math.sin(clock * 6))); }
+        where.push({ p, w: p.empty ? drops.fresh : drops.into[p.id] });
       }
-      for (const p of printers) if (drops.into[p.id] != null && used < marks.length) point(p.x, (CASE_H + 62) * p.fit, FACE_Z, p.fit, drops.into[p.id]);
+      // The notes go in as many rows as it takes for neighbours not to run into each other: that depends on how long the
+      // longest is, and how close together the PCs stand. The one it is held over is bigger, and goes above them all.
+      const longest = where.reduce((m, t) => Math.max(m, noteWide(t.w.short)), 0), rows = clamp(Math.ceil((longest + 8) / Math.max(1, s * pcPitch)), 1, 4);
+      where.forEach((t, i) => point(t.p.x, (CASE_H + 62) * t.p.fit, FACE_Z, t.p.fit, t.p === over ? t.w.full : t.w.short, t.p === over, t.p === over ? rows * 24 : (i % rows) * 24));
     }
-    spot.material.opacity = mark && drops.fresh != null ? 0.9 * spotK : 0;
+    spot.material.opacity = fresh ? 0.9 * spotK : 0;
     arrow.material.opacity = spotK;
     for (let i = used; i < marks.length; i++) { marks[i].visible = false; if (!notes[i].el.hidden) notes[i].el.hidden = true; }
     const dim = !carried && mark > 0;
     if (dim !== notesDim) { notesDim = dim; for (const n of notes) n.el.classList.toggle("dim", dim); }
-    pet.gape(petK > 0.5 ? line.gape : 0);
+
+    // The next PC, in its box: it pops up when there is one to buy, and is squashed flat as the PC comes out of it. Full
+    // colour when it can be afforded, dull when it cannot; it shakes its head if it is asked for and cannot be had.
+    ghostK += ((shopSlot ? 1 : 0) - ghostK) * Math.min(1, dt * (shopSlot ? 7 : 14));
+    ghostHop = Math.max(0, ghostHop - dt * 2.4);
+    const can = !!shopSlot && shopSlot.state === "ready", gf = crateAt.fit, up = shopSlot ? Math.max(0.001, backOut(Math.min(1, ghostK))) : 1;
+    crate.visible = ghostK > 0.02;
+    crate.position.set(crateAt.x + Math.sin(ghostHop * 26) * 4 * ghostHop, 0, FACE_Z - (BOX_D / 2) * gf);
+    if (shopSlot) crate.scale.setScalar(gf * up);
+    else crate.scale.set(gf * (1 + 0.3 * (1 - ghostK)), gf * Math.max(0.001, ghostK * ghostK), gf * (1 + 0.3 * (1 - ghostK)));
+    if (can !== crate.userData.can) { // (only when it changes)
+      crate.userData.can = can;
+      for (const q of cardboard) q.m.color.copy(q.c).multiplyScalar(can ? 1 : 0.58);
+      inkM.opacity = can ? 0.85 : 0.5;
+    }
+    crateTag.g.rotation.z = TAG_TILT + (can && !calm ? 0.07 * Math.sin(clock * 5 + 1) : 0); // its tag swings when it can be had
 
     // printers: each drops a copy every so often, and whatever it has been asked for on top
     let total = 0;
-    for (const p of printers) total += clamp(0.3 + 0.16 * p.rate, 0.3, 1.1);
+    for (const p of printers) if (!p.empty) total += clamp(0.3 + 0.16 * p.rate, 0.3, 1.1);
     const ease = Math.min(1, 4 / Math.max(total, 1e-6)), running = beltA.k >= 1; // (what the GPUs send comes on top of this)
     for (const p of printers) {
       p.k = Math.min(1, p.k + dt / 0.45);
@@ -786,22 +942,22 @@ export function makeLine(canvas, hooks) {
       p.g.scale.setScalar(Math.max(0.001, backOut(p.k)) * p.fit * (1 + 0.09 * p.near));
       p.body.scale.set(1 + 0.13 * p.squash, 1 - 0.22 * p.squash, 1 + 0.13 * p.squash);
       p.sign.position.y = CASE_H * (1 - 0.22 * p.squash) + 6 * Math.sin(p.squash * Math.PI);          // the monitor hops
-      if (p.items.length > 1) { // its screen goes round everything it has been given
+      if (p.retitle < 1) { p.retitle = Math.min(1, p.retitle + dt / 1.1); letter(p); }                // its version is going up: the old number is struck out, and the new one pushes it off the tape
+      if (p.was) { // it has just been given something more: what was on its screen turns over, in blocks, into what it is now
         p.turn += dt;
-        if (p.turn >= HOLD) {
-          const next = (p.at + 1) % p.items.length, n = calm ? 64 : Math.min(64, Math.ceil(((p.turn - HOLD) / TURN) * 8) * 8); // eight blocks at a time
-          if (n >= 64) { p.at = next; p.turn = 0; p.turned = 0; showOn(p, p.items[next]); }
-          else if (n !== p.turned) { p.turned = n; showOn(p, p.items[p.at], p.items[next], n); }
-        }
+        const n = calm ? 64 : Math.min(64, Math.ceil((p.turn / TURN) * 8) * 8); // eight blocks at a time
+        if (n >= 64) { p.was = ""; showOn(p, p.face); }
+        else if (n !== p.turned) { p.turned = n; showOn(p, p.was, p.face, n); }
       }
       p.slide.rotation.x = SLIDE_A + 0.16 * Math.sin(p.squash * Math.PI);                              // and the slide kicks
       p.led.visible = p.squash > 0.2 || Math.sin(clock * 4 + p.x) > -0.5;
-      p.lit += ((mark && drops.into[p.id] != null ? 1 : 0) - p.lit) * Math.min(1, dt * 8);              // what is in your hand could be given to this one
+      p.lit += ((mark && takes(p) ? 1 : 0) - p.lit) * Math.min(1, dt * 8);                              // what is in your hand could go into this one
       p.near += ((p === over ? 1 : 0) - p.near) * Math.min(1, dt * 12);                                 // ...and is right over it
       if (p.buzz > 0 || p.lit > 0.01) { // work has just arrived from a GPU, or it could be given what is in your hand
         p.buzz = Math.max(0, p.buzz - dt * 3.2);
         p.screen.material.color.copy(p.back).lerp(AMBER, p.buzz * 0.85).lerp(GREEN, p.lit * (0.45 + 0.25 * Math.sin(clock * 7)));
       }
+      if (p.empty) { p.pic.material.opacity = calm ? 0.85 : 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(clock * 2.2)); continue; } // its question glows and fades, slowly
       if (p.k < 1 || !running) continue;
       p.qt -= dt;
       if (p.queue.length) {
@@ -862,18 +1018,19 @@ export function makeLine(canvas, hooks) {
         rot = it.tilt * (1 - e);
         if (k >= 1) { sell(it.tok ? "hand" : "self", it.tok, it.gold, it); stop(it); continue; }
       }
-      it.m.position.copy(v);
+      it.m.position.set(v.x, v.y, v.z + it.zo);
       it.m.scale.set(size, (size / CE) * flat, 1);
       it.m.rotation.z = rot;
     }
 
     // Work from the GPUs: a chip flies down from one of the racks out in the territory into a printer, and that
     // printer prints one more copy for it. The harder the GPUs are working, the more of them come.
-    if (level > 0 && printers.length && running) {
+    const working = printers.filter((p) => !p.empty);
+    if (level > 0 && working.length && running) {
       jobT -= dt * level;
       if (jobT <= 0) {
         jobT = 0.26 + Math.random() * 0.22;
-        const j = jobs.find((q) => !q.live), p = printers[Math.floor(Math.random() * printers.length)];
+        const j = jobs.find((q) => !q.live), p = working[Math.floor(Math.random() * working.length)];
         if (j && p.k >= 1) {
           if (!env.rack(v2)) v2.set(ax + s * (X0 + Math.random() * (x1 - X0 - 120)), ay + s * 170, 0); // (the rack it comes from hops: see scene.js)
           Object.assign(j, { live: true, t: 0, fx: v2.x, fy: v2.y, p, spin: (Math.random() - 0.5) * 16 });
@@ -893,7 +1050,7 @@ export function makeLine(canvas, hooks) {
       j.g.scale.setScalar(mix(15, 7, k * k) / s);
       if (k >= 1) {
         j.live = false; j.g.visible = false;
-        if (printers.includes(p)) { p.buzz = 1; if (p.queue.length < 6) p.queue.push({ tok: 0, gold: false }); }
+        if (printers.includes(p) && !p.empty) { p.buzz = 1; if (p.queue.length < 6) p.queue.push({ tok: 0, gold: false }); }
       }
     }
 
@@ -909,27 +1066,47 @@ export function makeLine(canvas, hooks) {
   }
 
   // ----- what the page and the scene can ask of it -----
-  // The printers it has, in order: [{ id, items, rate }] (see addPrinter). One that has been given something more since
-  // last time shows it on its monitor straight away, and from then on mixes it into its copies.
-  line.set = (list) => {
-    const first = !synced;
+  // The printers it has, in order: [{ id, items, rate, name, ver }] (see addPrinter; name and ver: what the model is called
+  // and its version, for the label over it); how many more PCs stand empty after them; and
+  // the next one to buy, { label: its price, state: "ready" | "locked" }, or nothing if there is none to buy just now.
+  // A printer that has been given something more since last time shows it on its monitor straight away, and from then
+  // on mixes it into its copies. An empty PC that has had something put in it becomes that printer where it stands.
+  line.set = (list, spare = 0, shop = null) => {
+    const first = !synced, want = list.concat(Array.from({ length: spare }, () => null));
     synced = true;
-    if (printers.some((p, i) => !list[i] || list[i].id !== p.id)) { // (not the same printers: start again)
-      while (printers.length) { const p = printers.pop(); retire(p.items.join()); p.shown.dispose(); root.remove(p.g); }
+    if (printers.length > want.length || printers.some((p, i) => (p.empty ? false : !want[i] || want[i].id !== p.id))) { // (not the same PCs: start again)
+      while (printers.length) { const p = printers.pop(); retire(p.items.join()); p.shown.dispose(); p.tapeTex.dispose(); root.remove(p.g); }
       dirty = true;
     }
-    list.forEach((q, i) => {
+    want.forEach((q, i) => {
       const p = printers[i];
       if (!p) { addPrinter(q, first); return; }
+      if (!q) return; // (still empty)
       p.rate = q.rate;
+      if (q.name !== p.name || q.ver !== p.ver) { // it has been trained, or trained again: the old version is struck out and the new one takes its place
+        const old = p.name === q.name ? p.ver : "";
+        p.name = q.name; p.ver = q.ver;
+        p.old = old; p.retitle = old && !first && !calm ? 0 : 1;
+        letter(p);
+      }
+      if (p.empty) { // something has been put in it
+        Object.assign(p, { empty: false, id: q.id, items: q.items.slice(), tier: q.items.length, at: 0, turn: 0, turned: 0, squash: 1, buzz: 1, next: 0.3 });
+        p.pic.material.opacity = 1;
+        p.face = Art.amalgam(p.items); p.was = "";
+        showOn(p, p.face);
+        return;
+      }
       if (p.items.join() === q.items.join()) return;
       retire(p.items.join());
       p.items = q.items.slice(); p.tier = p.items.length;
-      p.at = p.items.length - 1; p.turn = 0; p.turned = 0; // the new thing comes up on its screen straight away
-      showOn(p, p.items[p.at]);
+      p.was = first ? "" : p.face; p.face = Art.amalgam(p.items); p.turn = 0; p.turned = 0; // what it is now turns up on its screen
+      if (!p.was) showOn(p, p.face);
       p.squash = 1; p.buzz = 1;
     });
-    beltA.want = list.length ? 1 : 0;
+    if (!!shop !== !!shopSlot) dirty = true; // (the box takes a place on the line)
+    shopSlot = shop;
+    priceTag(crateTag, shop ? shop.label : "", shop ? shop.state : "", s * crateAt.fit * 0.8);
+    beltA.want = want.length ? 1 : 0;
     if (first) { beltA.k = beltA.want; dirty = true; }
   };
   // how hard the GPUs are working (0: there are none, or they are switched off): that much work comes down to the printers
@@ -941,10 +1118,9 @@ export function makeLine(canvas, hooks) {
     const f = food;
     f.teach = !!teach;
     drops = where ? { fresh: where.fresh == null ? null : where.fresh, into: where.into || {} } : null;
-    if (f.tag.textContent !== label) f.tag.textContent = label;
-    const cls = "linetag " + (art ? state : "none") + (f.tagOff ? " held" : "");
-    if (f.tag.className !== cls) f.tag.className = cls;
+    f.label = art && state !== "mystery" ? label : "";
     f.state = art ? state : "";
+    priceTag(f.tag, f.label, f.state, s);
     if (art === f.art || f.st === "drag" || f.st === "eat" || f.st === "give") return;
     f.art = art; f.st = ""; f.pop = 0;
   };
@@ -954,6 +1130,17 @@ export function makeLine(canvas, hooks) {
     const cls = "lanehint" + (beltA.want > 0 ? " off" : "");
     if (hintA.className !== cls) hintA.className = cls;
   };
+  // The drawings of two things as one are loaded after everything else. When they arrive, any printer that has been showing
+  // (and printing) its things stuck together in a clump for want of them shows the real thing.
+  window.addEventListener("hybrids", () => {
+    for (const key in stills) if (key.includes("&")) delete stills[key];
+    for (const p of printers) {
+      if (p.empty || p.items.length < 2) continue;
+      retire(p.items.join());
+      p.face = Art.amalgam(p.items); p.was = "";
+      showOn(p, p.face);
+    }
+  });
   // A copy made by hand appears at this spot on the page, and is thrown onto the belt. False if there is nowhere to put it.
   line.copy = (pageX, pageY, art, tok, gold, item) => {
     if (beltA.k < 1) return false;
@@ -977,8 +1164,8 @@ export function makeLine(canvas, hooks) {
   line.pick = (pageX, pageY) => {
     const X = pageX - rect.left, Y = rect.bottom - pageY;
     if (food.art && !food.st && hit(food.box, X, Y)) return { what: "food" };
-    if (petK > 0.6 && hit(petBox, X, Y)) return { what: "pet" };
-    for (const p of printers) if (p.k >= 1 && hit(p.box, X, Y)) return { what: "printer", art: p.items[Math.floor(Math.random() * p.items.length)] };
+    for (const p of printers) if (p.k >= 1 && hit(p.box, X, Y)) return p.empty ? { what: "slot" } : { what: "printer", art: p.items[Math.floor(Math.random() * p.items.length)] };
+    if (shopSlot && hit(ghostBox, X, Y)) return { what: "buy" };
     if (hit(netBox, X, Y)) return { what: "net" };
     if (Y <= horizon && Y >= insetB) return { what: "floor" };
     return null;
@@ -1002,8 +1189,8 @@ export function makeLine(canvas, hooks) {
     drag.vx += X - drag.X;
     drag.X = X; drag.Y = rect.bottom - pageY;
   };
-  // Let go of it. On a printer it could be given to: it goes into that. Close enough to the mouth: it goes in there, and
-  // gets a printer of its own (unless there is no room for one). Anywhere else: back to the bay.
+  // Let go of it. On a PC it could go into (an empty one, or a printer of its kind): it goes into that. Anywhere else:
+  // back to the bay.
   line.drop = (pageX, pageY) => {
     const f = carried;
     if (!f || f.st !== "drag") return;
@@ -1011,27 +1198,22 @@ export function makeLine(canvas, hooks) {
     f.fx = drag.X; f.fy = drag.Y; f.t = 0;
     const to = aimed();
     if (to) { f.st = "give"; f.to = to; return; }
-    if (Math.hypot(drag.X - mouth.x, drag.Y - mouth.y) <= mouth.reach) {
-      if (drops && drops.fresh == null) { f.st = "back"; carried = null; after.push(() => hooks.hint("full")); return; } // no room for another printer
-      f.st = "eat"; return;
-    }
     f.st = "back"; carried = null;
-    if (Math.hypot(drag.X - drag.x0, drag.Y - drag.y0) < 8) after.push(() => hooks.hint("drag")); // a click, not a drag
+    if (!printers.some((p) => takes(p))) after.push(() => hooks.hint("nopc"));                                     // there is nowhere for it to go yet
+    else if (Math.hypot(drag.X - drag.x0, drag.Y - drag.y0) < 8) after.push(() => hooks.hint("drag")); // a click, not a drag
   };
   line.holding = () => !!carried && carried.st === "drag";
   line.look = (on) => { looked = !!on; }; // the pointer is over the food in the bay
   line.nudge = () => { if (food.art && !food.st) food.hop = 1; };
-  // where on the page its mouth is right now (the close-up's, once that is there), and the top of its head
-  line.mouth = () => ({ x: rect.left + mouth.x, y: rect.bottom - mouth.y });
-  line.pad = () => ({ x: rect.left + food.box.x, y: rect.bottom - food.box.y }); // where the food is waiting
+  // where on the page the food is waiting (and its top), and the box the next PC is in, which shakes its head if asked to
+  line.pad = () => ({ x: rect.left + food.box.x, y: rect.bottom - food.box.y, top: rect.bottom - food.box.y - food.box.hh });
+  line.shop = () => ({ x: rect.left + ghostBox.x, y: rect.bottom - ghostBox.y });
+  line.no = () => { ghostHop = 1; };
   line.where = (id) => { // where on the page that printer's monitor is (id: of what opened it), if there is such a printer
     const p = printers.find((q) => q.id === id);
     if (!p) return null;
     toScreen(p.x, (CASE_H + 44) * p.fit, FACE_Z, v);
     return { x: rect.left + v.x, y: rect.bottom - v.y };
   };
-  line.seated = () => petK > 0.5;
-  line.away = () => petK > 0; // it has left its desk (it is in the air, or down here)
-  line.petTop = () => { toScreen(SEAT_X, 62, -10, v); return { x: v.x, y: ch - v.y }; };
   return line;
 }

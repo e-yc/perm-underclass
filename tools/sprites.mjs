@@ -1,4 +1,5 @@
-// Turns the pictures in assets/items/*.png into js/sprites.js, which the game reads.
+// Turns the pictures in assets/items/*.png into js/sprites.js, and the ones in assets/hybrids/*.png into js/hybrids.js,
+// which the game reads.
 //
 //   node tools/sprites.mjs
 //
@@ -57,13 +58,10 @@ function decode(buf) { // a PNG, as { w, h, rgba }
   return { w, h, rgba };
 }
 
-const dir = ROOT + "assets/items/";
-const names = readdirSync(dir).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4));
-names.sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
-const out = [];
-for (const name of names) {
-  const { w, h, rgba } = decode(readFileSync(dir + name + ".png"));
-  if (w !== 64 || h !== 64) throw new Error(name + ".png is " + w + "x" + h + ", not 64x64");
+// one picture, as its colours and a character a pixel
+function pack(file) {
+  const { w, h, rgba } = decode(readFileSync(file));
+  if (w !== 64 || h !== 64) throw new Error("it is " + w + "x" + h + ", not 64x64");
   const pal = [];
   let px = "";
   for (let i = 0; i < w * h; i++) {
@@ -71,11 +69,22 @@ for (const name of names) {
     const hex = "#" + [0, 1, 2].map((k) => rgba[i * 4 + k].toString(16).padStart(2, "0")).join("");
     let n = pal.indexOf(hex);
     if (n < 0) { n = pal.length; pal.push(hex); }
-    if (n >= KEY.length) throw new Error(name + ".png has more than " + KEY.length + " colours");
+    if (n >= KEY.length) throw new Error("it has more than " + KEY.length + " colours");
     px += KEY[n];
   }
-  out.push(`  ${name}: { pal: ${JSON.stringify(pal)},\n    px: "${px}" },`);
-  console.log(name.padEnd(10), pal.length, "colours");
+  if (px.replace(/\./g, "").length < 200) throw new Error("there is next to nothing in it");
+  return { pal, px };
+}
+
+const dir = ROOT + "assets/items/";
+const names = readdirSync(dir).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4));
+names.sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
+const out = [];
+for (const name of names) {
+  let it;
+  try { it = pack(dir + name + ".png"); } catch (e) { throw new Error(name + ".png: " + e.message); }
+  out.push(`  ${name}: { pal: ${JSON.stringify(it.pal)},\n    px: "${it.px}" },`);
+  console.log(name.padEnd(10), it.pal.length, "colours");
 }
 writeFileSync(ROOT + "js/sprites.js", `// ---------- the pictures of the things it eats ----------
 // Made by tools/sprites.mjs from the pictures in assets/items/. Do not edit this by hand: change the picture and run it again.
@@ -87,3 +96,28 @@ ${out.join("\n")}
 };
 `);
 console.log("wrote js/sprites.js,", names.length, "pictures");
+
+// The hybrids: two things drawn as one. assets/hybrids/<one>+<other>.png, the two names in the order above. A pair with
+// no picture (or a bad one) is simply left out: the game sticks the two things together itself instead.
+const hdir = ROOT + "assets/hybrids/", both = [];
+let files = [];
+try { files = readdirSync(hdir).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)); } catch (e) {}
+const at = (n) => ORDER.indexOf(n);
+files.sort((a, b) => { const [a1, a2] = a.split("+"), [b1, b2] = b.split("+"); return at(a1) - at(b1) || at(a2) - at(b2); });
+for (const name of files) {
+  const two = name.split("+");
+  if (two.length !== 2 || at(two[0]) < 0 || at(two[1]) < 0 || at(two[0]) >= at(two[1])) { console.log("skipped", name + ".png: not two things, in order"); continue; }
+  try { const it = pack(hdir + name + ".png"); both.push(`  "${name}": { pal: ${JSON.stringify(it.pal)},\n    px: "${it.px}" },`); }
+  catch (e) { console.log("skipped", name + ".png:", e.message); }
+}
+writeFileSync(ROOT + "js/hybrids.js", `// ---------- two things drawn as one ----------
+// Made by tools/sprites.mjs from the pictures in assets/hybrids/, in the same form as sprites.js. Do not edit this by hand.
+// For each pair of things, what the two of them are together: what a printer that has been given both prints, and has
+// on its screen. This is a big file, so the page loads it last and says when it has arrived.
+
+const HYBRIDS = {
+${both.join("\n")}
+};
+if (typeof window !== "undefined" && window.dispatchEvent) window.dispatchEvent(new Event("hybrids"));
+`);
+console.log("wrote js/hybrids.js,", both.length, "of", (names.length * (names.length - 1)) / 2, "pairs");

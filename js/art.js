@@ -4,9 +4,11 @@
 // with its pixels moved about: the busiest part of it (a face, a lock, a seal) stamped on again
 // somewhere else, a band of it stretched, a colour swapped for the wrong one, the whole thing leaning,
 // sliced or melting. All of that happens on the picture's own 64-pixel grid, so a copy is still pixel art.
-// A printer that has been given several things makes copies out of all of them: mostly one of them, with
-// the busiest part of another grafted on where its own should be, or one half of each, or one in the
-// other's colours.
+// A printer that has been given several things makes copies of what those things are together. For any two
+// things there is (or should be) a drawing of the two of them as one object, in hybrids.js: the cassette whose
+// label is the baseball card. Where nobody has drawn one, the two are simply stuck together in a clump. A copy
+// from a printer with more than two things is of two of them. And what is on such a printer's screen is its
+// amalgam: the hybrid of its two things, or all of them (the last few, anyway) in one clump.
 // No two copies are alike: each is made from its own random seed.
 
 const Art = (() => {
@@ -22,23 +24,29 @@ const Art = (() => {
 
   // ----- a picture, unpacked -----
   // idx: one number a pixel, 0 for see-through and otherwise a colour of rgb, counting from 1. box: where it is not see-through.
-  const grids = {};
-  function gridOf(art) {
-    if (grids[art]) return grids[art];
-    const s = SPRITES[art] || SPRITES[Object.keys(SPRITES)[0]], idx = new Uint8Array(N * N), count = s.pal.map(() => 0);
-    const box = { x0: N, y0: N, x1: 0, y1: 0 };
+  const NAMES = Object.keys(SPRITES), grids = {};
+  const drawn = () => (typeof HYBRIDS !== "undefined" ? HYBRIDS : null); // the hybrids, once they have arrived (they are loaded after everything else)
+  function gridFrom(idx, rgb) {
+    const count = rgb.map(() => 0), box = { x0: N, y0: N, x1: 0, y1: 0 };
     for (let i = 0; i < N * N; i++) {
-      const c = s.px[i] === "." ? 0 : KEY.indexOf(s.px[i]) + 1;
-      idx[i] = c;
+      const c = idx[i];
       if (!c) continue;
       count[c - 1]++;
       const px = i % N, py = (i / N) | 0;
       if (px < box.x0) box.x0 = px; if (px > box.x1) box.x1 = px; if (py < box.y0) box.y0 = py; if (py > box.y1) box.y1 = py;
     }
-    const rgb = s.pal.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
     let dark = 0; // its outline colour: the darkest one. That one never changes.
     rgb.forEach((c, i) => { if (c[0] + c[1] + c[2] < rgb[dark][0] + rgb[dark][1] + rgb[dark][2]) dark = i; });
-    return (grids[art] = { idx, rgb, count, box, dark, hot: null });
+    return { idx, rgb, count, box, dark, hot: null };
+  }
+  // art: the name of a thing, or of two things drawn as one ("card+tape"), or of several stuck together ("card&tape&vase")
+  function gridOf(art) {
+    if (typeof art !== "string" || !art) art = NAMES[0]; // (nothing: the first thing there is, as it always was)
+    if (grids[art]) return grids[art];
+    if (art.includes("&")) return (grids[art] = clump(art.split("&")));
+    const s = SPRITES[art] || (drawn() && drawn()[art]) || SPRITES[NAMES[0]], idx = new Uint8Array(N * N);
+    for (let i = 0; i < N * N; i++) idx[i] = s.px[i] === "." ? 0 : KEY.indexOf(s.px[i]) + 1;
+    return (grids[art] = gridFrom(idx, s.pal.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)])));
   }
   // The busiest parts of a picture: where the most colours meet. That is the face, the lock, the seal: what a copy gets too many of.
   const HOT = 14;
@@ -138,8 +146,8 @@ const Art = (() => {
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (a[y * N + x] === from + 1 && (x + (y - 32) * tilt > cut) === right) a[y * N + x] = rgb.length;
     }
   }
-  // ----- the ways a copy gets mixed up with the other things its printer has been given -----
-  // o is the other picture. Its colours are added to this one's as they are needed: the answer is where each of them went.
+  // ----- what things are together -----
+  // Another picture's colours, added to a list of colours as they are needed: the answer is where each of them went.
   function colours(rgb, o) {
     return o.rgb.map((c) => {
       let i = rgb.findIndex((d) => d[0] === c[0] && d[1] === c[1] && d[2] === c[2]);
@@ -147,48 +155,46 @@ const Art = (() => {
       return i + 1;
     });
   }
-  function graft(a, g, rgb, o) { // the busiest part of the other one, where the busiest part of this one should be
-    const b = a.slice(), map = colours(rgb, o), from = pick(hotOf(o)), to = pick(hotOf(g)), big = rnd() < 0.35 ? 1.4 : 1, size = Math.round(HOT * big), mid = (size - 1) / 2;
-    const dx = to.x - Math.round((size - HOT) / 2), dy = to.y - Math.round((size - HOT) / 2);
-    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-      if (((i - mid) / (mid + 0.5)) ** 2 + ((j - mid) / (mid + 0.5)) ** 2 > 1) continue;
-      const c = at(o.idx, from.x + Math.floor(i / big), from.y + Math.floor(j / big)), px = dx + i, py = dy + j;
-      if (c && px >= 0 && py >= 0 && px < N && py < N) b[py * N + px] = map[c - 1];
-    }
-    return b;
+  // Several things stuck together in one clump: each of them smaller, at its own angle, round a middle. The same every
+  // time for the same things. This is what a mixture looks like when nobody has drawn it.
+  function clump(names) {
+    const gs = names.map(gridOf), n = gs.length, k = n > 3 ? 0.52 : n > 2 ? 0.6 : 0.72, r0 = n > 2 ? 12 : 9;
+    let h = 7;
+    for (const ch of names.join("&")) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+    const r = () => { h = (Math.imul(h, 1664525) + 1013904223) >>> 0; return h / 4294967296; };
+    const idx = new Uint8Array(N * N), rgb = [], a0 = r() * 6.2832;
+    gs.forEach((g, i) => {
+      const map = colours(rgb, g), ang = a0 + (i * 6.2832) / n, ox = 32 + Math.cos(ang) * r0, oy = 33 + Math.sin(ang) * r0 * 0.7, rot = (r() - 0.5) * 0.9, cs = Math.cos(rot), sn = Math.sin(rot);
+      const cx = (g.box.x0 + g.box.x1) / 2, cy = (g.box.y0 + g.box.y1) / 2;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const dx = (x - ox) / k, dy = (y - oy) / k, c = at(g.idx, Math.round(cx + dx * cs + dy * sn), Math.round(cy - dx * sn + dy * cs));
+        if (c) idx[y * N + x] = map[c - 1];
+      }
+    });
+    return gridFrom(idx, rgb);
   }
-  function halve(a, g, rgb, o) { // one side of a line is this one, the other side is the other one
-    const b = a.slice(), map = colours(rgb, o), tilt = R(-0.6, 0.6), mx = (g.box.x0 + g.box.x1) / 2, side = rnd() < 0.5, across = rnd() < 0.3;
-    const ox = Math.round((o.box.x0 + o.box.x1) / 2 - mx), oy = Math.round((o.box.y0 + o.box.y1) / 2 - (g.box.y0 + g.box.y1) / 2), my = (g.box.y0 + g.box.y1) / 2; // (lined up by their middles)
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if ((across ? y + (x - 32) * tilt > my : x + (y - 32) * tilt > mx) !== side) continue;
-      const c = at(o.idx, x + ox, y + oy);
-      b[y * N + x] = c ? map[c - 1] : 0;
-    }
-    return b;
+  const place = (a) => { const i = NAMES.indexOf(a); return i < 0 ? 999 : i; }; // (things go by the order they are listed in)
+  // What two things are together: the drawing of the two of them as one, if there is one, and otherwise the two in a clump.
+  function pair(a, b) {
+    const two = place(a) <= place(b) ? [a, b] : [b, a];
+    return drawn() && drawn()[two.join("+")] ? two.join("+") : two.join("&");
   }
-  function borrow(g, rgb, o) { // this one, in the other one's colours
-    const able = g.count.map((n, i) => (n > 30 && i !== g.dark ? i : -1)).filter((i) => i >= 0), theirs = o.rgb.filter((c, i) => i !== o.dark);
-    for (let n = pick([1, 2, 2]); n > 0 && able.length && theirs.length; n--) rgb[able.splice(Math.floor(rnd() * able.length), 1)[0]] = pick(theirs);
+  // What a printer that has been given all of these has on its screen: the thing itself, or its two things as one, or
+  // the last five of them in a clump.
+  function amalgam(arts) {
+    const u = [...new Set(arts)].filter((a) => SPRITES[a]);
+    return u.length < 2 ? u[0] || arts[0] : u.length === 2 ? pair(u[0], u[1]) : u.slice(-5).join("&");
   }
   // The pixels and colours of copy number `copy` of a picture. Kept light on purpose: it has to stay readable as what it was.
-  // others: the other pictures its printer has been given, if there are any. Then it comes out mixed up with one of them.
-  function wrongly(g, copy, others) {
+  // mixed: it is already two things in one, which is joke enough, so less is done to it.
+  function wrongly(g, copy, mixed) {
     seed = (Math.imul(copy | 0, 2654435761) >>> 0) || 1;
     rnd(); rnd();
     let a = g.idx.slice();
     const rgb = g.rgb.slice();
-    const mixed = !!(others && others.length);
-    if (mixed) {
-      const o = pick(others), r = rnd();
-      if (r < 0.45) a = graft(a, g, rgb, o);
-      else if (r < 0.75) a = halve(a, g, rgb, o);
-      else if (r < 0.9) { a = graft(a, g, rgb, o); a = graft(a, g, rgb, pick(others)); }
-      else borrow(g, rgb, o);
-    }
     const also = [mirror, stretch, stretch, slide, slide, wave, melt, smear, recolour, recolour, recolour];
     const todo = new Set();
-    if (rnd() < (mixed ? 0.25 : 0.72)) todo.add(stamp); // the joke is the three eyes and the two locks, so most copies have one (a mixture is joke enough)
+    if (rnd() < (mixed ? 0.25 : 0.72)) todo.add(stamp); // the joke is the three eyes and the two locks, so most copies have one
     for (let n = mixed ? pick([0, 0, 1]) : todo.size ? pick([0, 1, 1, 2]) : pick([1, 2, 2]); n > 0; n--) todo.add(pick(also));
     for (const fn of [stamp, mirror, stretch]) if (todo.has(fn)) a = fn(a, g); // first what is on it,
     if (todo.has(recolour)) recolour(a, g, rgb);                               // then what colour it is,
@@ -197,8 +203,10 @@ const Art = (() => {
     return { a, rgb };
   }
 
-  // Draw `art` on a canvas. copy = 0 is the real thing; any other number is a copy, a different one for every number.
-  // mix: the things its printer has been given (their names, `art` among them), if a copy should come out mixed up with the others.
+  // Draw `art` on a canvas (the name of a thing, or anything gridOf can read). copy = 0 is the real thing; any other
+  // number is a copy, a different one for every number.
+  // mix: the things its printer has been given (their names, `art` among them). Then the copy is of `art` and one of
+  // the others together.
   let tiny = null, tinyX = null, img = null;
   function small() { // a canvas the size of a picture, to build one on a pixel at a time
     if (tiny) return !!img;
@@ -212,8 +220,9 @@ const Art = (() => {
     canvas.width = canvas.height = W;
     const out = canvas.getContext && canvas.getContext("2d");
     if (!out || !out.drawImage || !small()) return canvas; // nowhere to draw
-    const g = gridOf(art), others = copy && mix ? mix.filter((m) => m !== art && SPRITES[m]).map(gridOf) : null;
-    const it = copy ? wrongly(g, copy, others) : { a: g.idx, rgb: g.rgb }, d = img.data;
+    const others = copy && mix ? mix.filter((m) => m !== art && SPRITES[m]) : [];
+    const g = gridOf(others.length ? pair(art, others[(Math.imul(copy | 0, 40503) >>> 0) % others.length]) : art);
+    const it = copy ? wrongly(g, copy, others.length > 0) : { a: g.idx, rgb: g.rgb }, d = img.data;
     for (let i = 0; i < N * N; i++) {
       const c = it.a[i], o = i * 4;
       if (!c) { d[o + 3] = 0; continue; }
@@ -379,5 +388,5 @@ const Art = (() => {
     if (N === W) snap(c);
     return canvas;
   }
-  return { draw, make, modify, kinds: Object.keys(SPRITES) };
+  return { draw, make, modify, amalgam, kinds: Object.keys(SPRITES) };
 })();

@@ -341,8 +341,9 @@ function update() {
   set("handUnit", one(clickCopies()) ? "copy" : "copies");
   set("promptRate", window.Scene3D || M.fed ? "" : "Feed it something first.");
   if (window.Scene3D) {
-    // the printers, and everything each has been given
-    Scene3D.line(M.printers.map((q) => ({ id: q.id, items: q.items.map((it) => it.feed.art), rate: q.rate })));
+    // the printers and everything each has been given; the PCs standing empty; and the next PC, if there is one to buy
+    const pc = slotCost(), shop = G.slots < MAX_PRINTERS && spareSlots() < 1 && nextFeed() ? { label: G.money >= pc ? (pc ? "Buy $" + fmt(pc) : "Free") : "$" + fmt(pc), state: G.money >= pc ? "ready" : "locked" } : null;
+    Scene3D.line(M.printers.map((q) => ({ id: q.id, items: q.items.map((it) => it.feed.art), rate: q.rate, name: q.name, ver: q.ver })), spareSlots(), shop);
     Scene3D.flow(g > 0 ? (0.3 + 0.2 * Math.log10(1 + g)) * efficiency() : 0); // how much work the GPUs send down to the printers
   }
   renderFeed();
@@ -351,7 +352,7 @@ function update() {
   const started = g > 0 || G.stage > 0, infraOn = started || G.money >= 5 || G.clicks >= 3;
   show("infra", infraOn);
   // the empty floor says what it is for, and until you own a GPU the key for one says what they do
-  if (window.Scene3D) Scene3D.hints(M.fed ? "" : "Copies of whatever it eats will roll along here to be sold.");
+  if (window.Scene3D) Scene3D.hints(G.slots ? "" : "Buy a PC. Copies of whatever goes into it will roll along here to be sold.");
   document.documentElement.classList.toggle("nogpu", g === 0);
   show("colResearch", started);
   show("rowPower", started);
@@ -422,7 +423,7 @@ function update() {
   applyInsets();
   document.documentElement.classList.toggle("hinting", !M.fed || G.clicks < 6 || Date.now() < missHint);
   set("worldHint", M.fed ? "Click " + CLICK_NAMES[G.stage] + " to make more copies. Drag to look around." // the thing you click is the place itself
-    : window.Scene3D ? "Take the card and drag it into your laptop" : "Feed it something first");
+    : !window.Scene3D ? "Feed it something first" : G.slots ? "Take the card and drag it into your PC" : "Buy a PC to put the card in");
   // the laptop's face shows the AI's biggest problem
   if (window.Scene3D) Scene3D.heroMood(surge ? "surge" : { feed: "hungry", water: "hot", waterlow: "thirsty", power: "dim", gpu: "want", space: "cramped", final: "final" }[d] || "idle");
   document.documentElement.classList.toggle("novice", G.stage < 2); // the hardware explanations fade out once learned
@@ -563,21 +564,25 @@ function promptAt(cx, cy, pressed, art) {
 
 // ---------- feeding it ----------
 // The other half of the loop, and where the choice is. The next thing it wants stands in the bay at the start of
-// the line, with its price on it, next to a sign saying what it is. BUYING it is picking it up: the money leaves
-// there and then. Then there are two things to do with it:
-//   - FEED it to the laptop: drag it into its mouth. It gets a printer of its own.
-//   - GIVE it to a printer you already have of the same kind: drop it on that. The printer keeps everything it
-//     has been given and prints a mixture of all of it, and that sells for more.
-// While it is in your hand, each place it could go says what it would earn there.
+// the line, with its price on it, under a sign saying what it is. BUYING it is picking it up: the money leaves
+// there and then. Everything it is fed goes into a PC, and PCs are bought too: the next one stands at the end of
+// the row, still in its box, with its price on it, and a click on that buys it. Then there are two things to do with
+// the thing in your hand:
+//   - PUT it in an empty PC: that PC becomes a printer of it. That is training a new model, and it gets a name.
+//   - MIX it into any printer you already have: drop it on that. The printer keeps everything it has been given
+//     and prints a mixture of all of it, which sells for more, and its version goes up. (No new PC needed.)
+// While it is in your hand, each place it could go says what it would earn there, and the one it is held over
+// says what that model would then be called.
 // Either is permanent, and the first few copies are on the house.
 let feedKey = null;
 const earns = (v) => "+$" + fmt(v * perWorth() * SPEED) + (L === "classic" ? "/s" : " a second"); // (v: what it adds to M.self. Short, where the line is small.)
+const perSec = (v) => "+$" + fmt(v * perWorth() * SPEED) + "/s";                                    // ...and shorter still, for when every printer is saying it at once
 function renderFeed() {
   const p = nextFeed(), here = !!p && p.stage <= G.stage, card = $("feedCard"), S = window.Scene3D;
   const mine = here ? printersFor(p) : [], room = here && roomFor(p);
   set("smartLine", "Smartness " + M.fed + ":");
   set("smartIs", smartLabel()); // roughly how smart that makes it
-  const key = (p ? p.id : "none") + ":" + M.fed + ":" + here + ":" + mine.length + ":" + room;
+  const key = (p ? p.id : "none") + ":" + M.fed + ":" + here + ":" + mine.length + ":" + room + ":" + G.slots;
   if (key !== feedKey) { // something else is on offer now, or it has just eaten
     feedKey = key;
     const art = $("feedArt"), fed = $("feedFed");
@@ -587,15 +592,15 @@ function renderFeed() {
     for (const q of fedList()) { const c = Art.make(q.feed.art, 0, 16); c.title = q.name; fed.appendChild(c); }
     set("feedName", !p ? "It has eaten everything" : here ? p.name : "Nothing left to feed it here");
     set("feedFx", !p || !here ? ""
-      : !mine.length ? "Adds a " + p.of.its + ": " + (p.fx.self >= 1 ? p.fx.self + (p.fx.self > 1 ? " copies" : " copy") + " a second" : "a copy every " + Math.round(1 / p.fx.self) + " seconds")
-      : room ? "Feed it to your laptop for a printer of its own, or drop it on your " + p.of.its + " to mix it in"
-      : "Drop it on your " + p.of.its + " to mix it in. There is no room for another printer");
+      : !mine.length ? "Train a new model on it: " + (p.fx.self >= 1 ? p.fx.self + (p.fx.self > 1 ? " copies" : " copy") + " a second" : "a copy every " + Math.round(1 / p.fx.self) + " seconds")
+      : room ? "Put it in the empty PC to train a new model, or drop it on any model to mix it in"
+      : "Drop it on any model to mix it in" + (G.slots < MAX_PRINTERS ? ", or buy a PC to train a new one" : ""));
     set("feedDesc", !p ? "There is nothing left on Earth to feed it." : here ? p.desc : "The next thing it wants is somewhere in " + STAGES[p.stage].name + ".");
   }
   show("feedMeter", here);
   const can = here && canBuyProject(p), cost = here ? projectCost(p) : 0, owned = here && isBought(p);
   if (here) {
-    set("feedPrice", owned ? (!S ? "Yours. Click to feed it" : mine.length ? "Yours. Laptop, or printer?" : "Yours. Drag it into your laptop")
+    set("feedPrice", owned ? (!S ? "Yours. Click to feed it" : room || mine.length ? "Yours. Drag it into a PC" : "Yours. It needs a PC")
       : can ? (!S ? "Click to feed it" : cost ? "Take it to buy it: $" + fmt(cost) : "It's free. Take it")
       : "$" + fmt(Math.min(G.money, cost)) + " of $" + fmt(cost));
     bar("feedBar", cost ? G.money / cost : 1);
@@ -606,43 +611,46 @@ function renderFeed() {
   // there, goes with it: the line shows that while it is in your hand.
   if (S) S.offer(p ? p.feed.art : null, !here ? "mystery" : owned ? "owned" : can ? "ready" : "locked",
     !here || owned ? "" : can ? (cost ? "Buy $" + fmt(cost) : "Free") : "$" + fmt(cost), M.fed < 2,
-    here ? { fresh: room ? (mine.length ? (L === "classic" ? "New " : "New printer ") + earns(gainNew(p)) : "") : null, into: Object.fromEntries(mine.map((q) => [q.id, earns(gainInto(p, q))])) } : null);
+    here ? { fresh: room ? { short: perSec(gainNew(p)), full: nextModel() + " " + earns(gainNew(p)) } : null,
+      into: Object.fromEntries(mine.map((q) => [q.id, { short: perSec(gainInto(p, q)), full: nextVersion(q) + " " + earns(gainInto(p, q)) }])) } : null);
 }
-function nudgeFeed() { // "feed me first", or "not like that"
+let cardTimer = 0;
+function nudgeFeed() { // "feed me first", or "not like that": the sign comes up for a few seconds, and shakes
   const card = $("feedCard");
-  card.classList.remove("nudge"); void card.offsetWidth; card.classList.add("nudge");
+  card.classList.remove("nudge"); void card.offsetWidth; card.classList.add("nudge", "show");
+  clearTimeout(cardTimer);
+  cardTimer = setTimeout(() => card.classList.remove("show"), 3500);
   if (window.Scene3D) Scene3D.nudge();
   missHint = Date.now() + 5000;
   update();
 }
-const mouthAt = () => { // where food goes on the page: the laptop
-  if (window.Scene3D) return Scene3D.mouth();
+const mouthAt = () => { // where the food is on the page
+  if (window.Scene3D) return Scene3D.pad();
   const r = $("viewport").getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 // The next thing has gone somewhere. into: the printer it was dropped on (the id of what opened that printer), and it
-// is mixed in with what that printer already had; or nothing, and the laptop has swallowed it and it gets a printer of
-// its own. "best": wherever it can go (a keyboard, or no scene to drag anything across): a printer of its own if
-// there is room, and if not, the best printer of its kind.
+// is mixed in with what that printer already had; or nothing, and it has gone into an empty PC, which is now a printer
+// of it. "best": wherever it can go (a keyboard, or no scene to drag anything across): an empty PC if it may have
+// one (buying one, if it has nowhere else to go), and if not, the best printer of its kind.
 function feedNow(into) {
   const p = nextFeed(), S = window.Scene3D;
   if (!p || endingOpen || introOpen || !canBuyProject(p)) { update(); return false; }
-  const mine = printersFor(p), room = roomFor(p);
+  const mine = printersFor(p);
+  if (into === "best" && !mine.length && !roomFor(p)) buySlot();
+  const room = roomFor(p);
   let to = mine.find((q) => q.id === into) || null;
-  if (!to && !room) { if (into !== "best") { update(); return false; } to = mine.slice().sort((a, b) => b.rate - a.rate)[0]; }
+  if (!to && !room) { if (into !== "best" || !mine.length) { update(); return false; } to = mine.slice().sort((a, b) => b.rate - a.rate)[0]; }
   const gain = to ? gainInto(p, to) : 0;
-  buyProject(p.id, to ? to.id : undefined);
+  if (!buyProject(p.id, to ? to.id : undefined)) { update(); return false; }
   lastFed = p;
-  update(); // the printer is built, or shows what it has been given
+  update(); // the PC is a printer now, or shows what it has been given
   if (S) {
-    if (to) { // given to a printer: the laptop has something to say about that
-      laptopSays(GIVEN_SAYS[Math.floor(Math.random() * GIVEN_SAYS.length)]);
+    laptopSays(FED_SAYS[Math.floor(Math.random() * FED_SAYS.length)]);
+    if (to) { // mixed into a printer: what that is worth
       const at = S.where(to.id);
       if (at) numberAt(at.x, at.y, "+$" + fmt(gain * perWorth() * SPEED), "a second", "up");
-    } else {
-      S.gulp();
-      laptopSays(FED_SAYS[Math.floor(Math.random() * FED_SAYS.length)]);
-    }
+    } else S.gulp();
   }
   const m = mouthAt();
   for (let i = 0; i < 6; i++) { // the first batch
@@ -681,11 +689,19 @@ window.addEventListener("laptopsays", (e) => {
   const lines = BEGS[e.detail.why];
   if (lines && !endingOpen && !introOpen) laptopSays(lines[Math.floor(Math.random() * lines.length)]);
 });
-window.addEventListener("feedeat", () => feedNow());                  // it was dragged into the laptop and swallowed
+window.addEventListener("feedeat", () => feedNow());                  // it was dragged into an empty PC
 window.addEventListener("feedgive", (e) => feedNow(e.detail.id));     // ...or dropped on a printer
-window.addEventListener("feedhint", (e) => {                          // it was poked instead, or cannot be afforded yet, or there is no room
-  if (e.detail && e.detail.why === "full") laptopSays("no room for another printer.");
+window.addEventListener("feedhint", (e) => {                          // it was poked instead, or cannot be afforded yet, or there is no PC for it
+  if (e.detail && e.detail.why === "nopc") { laptopSays("it needs a PC."); if (window.Scene3D) Scene3D.noSlot(); }
   nudgeFeed();
+});
+// The box the next PC is in was clicked: that buys it, if it can be afforded. (e.detail: where, on the page.)
+window.addEventListener("slotbuy", (e) => {
+  const cost = slotCost();
+  if (endingOpen || introOpen) return;
+  if (!buySlot()) { if (window.Scene3D) Scene3D.noSlot(); return; }
+  update();
+  if (cost > 0) { numberAt(e.detail.x, e.detail.y - 30, "\u2212$" + fmt(cost), "a PC", "spend"); spend(e.detail.x, e.detail.y, 4); }
 });
 $("feedCard").onclick = (e) => {
   // Feeding is done by hand, in the scene. The sign says what and how much, and points at the bay.
@@ -760,13 +776,19 @@ document.addEventListener("keydown", (e) => {
 // brought in since the last one landed, times what its own quality and extras do to a price (d.worth). The
 // numbers that float up over the shop add those up.
 const due = { last: Date.now(), shown: 0, at: 0 };
+// The most valuable copy it has ever sold is kept, picture and all, for the end (see ending).
+function record(d, value) {
+  if (!d.item || !d.item.name || !(value > (G.best ? G.best.value * 1.02 : 0))) return;
+  G.best = { value, name: d.item.name, stars: d.item.stars, mods: d.item.mods.slice(), by: d.by || "", shop: d.shop || "", pic: d.snap ? d.snap() : "" };
+}
 window.addEventListener("linesold", (e) => {
   const d = e.detail, now = Date.now();
-  if (d.tok) { d.price = "$" + fmt(settle(d.tok, d.x, d.y)); return; }
+  if (d.tok) { const got = settle(d.tok, d.x, d.y); d.price = "$" + fmt(got); record(d, got); return; }
   const from = d.art && M.printers.find((q) => q.items.some((it) => it.feed.art === d.art)), tier = from ? from.worth / avgWorth() : 1; // a printer that has been given more turns out dearer copies
   const went = moneyRate() * SPEED * Math.min(3, Math.max(0.1, (now - due.last) / 1000)) * (d.worth || 1) * tier; // (never more than a few seconds' worth)
   due.last = now;
   d.price = "$" + fmt(went);
+  record(d, went);
   due.shown += went;
   if (due.shown <= 0 || now - due.at < 450 || endingOpen) return;
   due.at = now;
@@ -845,7 +867,7 @@ function setTreeOpen(on) {
 // Tell the 3D view which part of its canvas the page leaves free, so the territory is framed there, and
 // how much of the floor's left end the sign for what to feed it takes up. The page's own words that go
 // with the world (its name, a surge, a takeover) are centred on the same spot.
-const STRIP = 88, LEAD = 280; // the keys and the news along the bottom; the sign at the start of the line
+const STRIP = 88; // the keys and the news along the bottom
 function applyInsets() {
   const stage = L === "stage", root = document.documentElement;
   let left = 0;
@@ -863,10 +885,13 @@ function applyInsets() {
   root.style.setProperty("--world-cx", stage ? Math.round((INS[0] + innerWidth - INS[2]) / 2) + "px" : "50%");
   // the name of the place sits over the middle of it, unless that would run into the tag for the next place
   root.style.setProperty("--title-cx", stage ? Math.round((INS[0] + (INS[0] ? innerWidth - 334 : innerWidth - INS[2])) / 2) + "px" : "50%");
-  if (window.Scene3D) { Scene3D.insets(INS[0], INS[1], INS[2], INS[3]); Scene3D.lead(stage ? LEAD : 0); }
+  if (window.Scene3D) { Scene3D.insets(INS[0], INS[1], INS[2], INS[3]); Scene3D.lead(0); }
+  // the sign for what to feed it comes up over the thing itself, on its pedestal, while the pointer is on it
+  const card = $("feedCard"), pad = stage && window.Scene3D ? Scene3D.pad() : null, box = card.offsetParent;
+  card.style.bottom = pad && box && pad.top > 0 ? Math.round(box.getBoundingClientRect().bottom - pad.top + 12) + "px" : "";
 }
 $("researchBtn").onclick = () => setTreeOpen(!treeOpen);
-{ // the menu: the name of the game, the test-speed switch, and the save
+{ // the menu: the name of the game, the test-speed switch, auto play (below), and the save
   const menu = $("menu"), btn = $("menuBtn");
   const setMenu = (on) => { menu.classList.toggle("hidden", !on); btn.setAttribute("aria-expanded", on ? "true" : "false"); };
   btn.onclick = () => setMenu(menu.classList.contains("hidden"));
@@ -902,6 +927,15 @@ function ending() {
     $("endingStats").textContent = "Planet converted in " + fmt(Math.round(G.t / 60)) + " game-minutes with " + fmt(G.clicks) +
       " copies made by hand. Smartness " + M.fed + ". Gary is fine.";
     show("endingStats", true);
+    const b = G.best; // the most valuable copy it ever sold
+    if (b && b.pic) {
+      $("bestPic").src = b.pic;
+      set("bestName", b.name);
+      set("bestStars", "\u2605".repeat(b.stars) + "\u2606".repeat(Math.max(0, 5 - b.stars)));
+      set("bestMods", b.mods.map((id) => (MODS.find((m) => m.id === id) || {}).name).filter(Boolean).join(", "));
+      set("bestSold", "Sold" + (b.shop ? " on " + b.shop : "") + " for $" + fmt(b.value) + "." + (b.by ? " Printed by " + b.by + "." : ""));
+      show("endingBest", true);
+    }
     show("endingBtns", true);
   }, 600 + ENDING.length * 2200);
 }
@@ -961,6 +995,29 @@ if (new URLSearchParams(location.search).has("art")) { // dev: ?art lays out eve
     sheet.appendChild(row);
   }
   document.body.appendChild(sheet);
+}
+
+// ---------- auto play (a switch in the menu, for testing) ----------
+// While it is on there is always more money than anything costs, and every upgrade in Research is bought the moment
+// it turns up (all but the last, which ends the game: that one is still yours to press). Feeding it, filling the
+// place and moving on are left to you. ?autoplay switches it on for one visit (?autoplay=0: off).
+let autoPlay = false;
+function autoStep() {
+  if (!autoPlay || introOpen || endingOpen) return;
+  G.money = 1e30; // (the dearest thing in the game is about 1e25)
+  for (const p of visibleProjects()) if (!p.feed && !p.final) buyProject(p.id);
+  update();
+}
+{
+  const box = $("autoPlay"), q = new URLSearchParams(location.search);
+  try { autoPlay = localStorage.getItem(SAVE_KEY + "-autoplay") === "1"; } catch (e) {}
+  if (q.has("autoplay")) autoPlay = q.get("autoplay") !== "0";
+  box.checked = autoPlay;
+  box.onchange = () => {
+    autoPlay = box.checked;
+    try { localStorage.setItem(SAVE_KEY + "-autoplay", autoPlay ? "1" : "0"); } catch (e) {}
+  };
+  setInterval(autoStep, 300);
 }
 
 let lastFrame = Date.now(), lastSave = Date.now();

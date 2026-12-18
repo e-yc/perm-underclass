@@ -36,7 +36,7 @@
       <span class="feed-sub" id="feedSub"></span>
     </button>
 
-    <!-- the loop: drag the next new thing into the laptop, and a printer on the line starts making bad copies of it.
+    <!-- the loop: drag the next new thing into a PC on the line, and that PC starts making bad copies of it.
          (Printers that could learn something better hold it out on a tag of their own: the scene makes those.) -->
     <button class="feedcard tag" id="feedCard" type="button">
       <span class="fc-art" id="feedArt"></span>
@@ -134,6 +134,7 @@
 <div class="menu hidden" id="menu">
   <div class="menu-brand">Intelligence Clicker<small>perm-underclass.com</small></div>
   <div id="speedNote"></div>
+  <label class="menu-auto"><input type="checkbox" id="autoPlay"><span>Auto play <small>Unlimited money, and every upgrade buys itself.</small></span></label>
   <div id="saveNote"></div>
   <button id="reset" class="link" type="button">Wipe the save and start over</button>
 </div>
@@ -152,6 +153,16 @@
   <div class="ending-box">
     <div id="endingLines"></div>
     <div class="ending-stats hidden" id="endingStats"></div>
+    <div class="ending-best hidden" id="endingBest">
+      <img id="bestPic" alt="" width="132" height="132">
+      <div>
+        <span class="eb-lead">The most valuable thing it ever sold</span>
+        <b id="bestName"></b>
+        <span class="eb-stars" id="bestStars"></span>
+        <span class="eb-mods" id="bestMods"></span>
+        <span id="bestSold"></span>
+      </div>
+    </div>
     <div class="btns hidden" id="endingBtns">
       <button id="endKeep" class="key" type="button">Keep feeding it</button>
       <button id="endReset" class="key" type="button">Start a new planet</button>
@@ -167,5 +178,6 @@
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>
 <script type="module" src="js/scene.js"></script>
+<script src="js/hybrids.js" async></script>
 </body>
 </html>

@@ -18,6 +18,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { makeLaptop } from "./hero.js";
 import { makeLine } from "./line.js";
+import { POWER, WATER_WORKS } from "./kits.js";
 
 const canvas = document.getElementById("scene");
 let renderer = null;
@@ -229,16 +230,6 @@ gl_Position = projectionMatrix * mvPosition;
     if (u.b) out.multiply(u.b);
     return out.multiply(_t.makeTranslation(0, yOff + sy / 2, 0)).multiply(_s.makeScale(sx, sy, sz));
   }
-  // The same, but centred at height y, off to one side (dx, dz, in the unit's frame), and turned about the axis that
-  // points out of its front (for things that spin).
-  const _z = new THREE.Matrix4();
-  function umatAt(u, sx, sy, sz, y, dx, dz, turn, out) {
-    out.makeTranslation(u.p[0], u.p[1], u.p[2]);
-    if (u.b) out.multiply(u.b);
-    out.multiply(_t.makeTranslation(dx, y, dz));
-    if (turn) out.multiply(_z.makeRotationZ(turn));
-    return out.multiply(_s.makeScale(sx, sy, sz));
-  }
   function inst(g, geo, material, n, shadow = true) {
     const m = new THREE.InstancedMesh(geo, material, n);
     m.frustumCulled = false;
@@ -251,16 +242,17 @@ gl_Position = projectionMatrix * mvPosition;
   // convert:false means units simply appear (racks); otherwise the original thing is replaced.
   //
   // Nearly every unit becomes a rack, but a data centre also needs power and water, and both are built here too.
-  // POWER is made in one place: a few plots side by side, a twentieth of the field at most (generators indoors and
-  // in the yard; from the town outward, wind turbines). It goes out from there along lines that branch between the
-  // racks like veins, on poles: wires that glow as the server lights do. The plant and its lines only go as far as
-  // the power that has been bought.
-  // WATER is pumped where the water is. A territory says where that is (o.water: see pumpAt and offshore) and a pump
-  // stands at each place: its intake in the water, a glass tank that shows how much is left, a pipe to the racks.
+  // POWER is made in one place: a few plots side by side, a twentieth of the field at most. What stands on them is
+  // that territory's own (a tower of power strips, a substation, cooling towers: see kits.js). It goes out from there
+  // along lines that branch between the racks like veins, on poles: wires that glow as the server lights do. The plant
+  // and its lines only go as far as the power that has been bought.
+  // WATER is got where the water is. A territory says where that is (o.water: see pumpAt and offshore) and its own
+  // kind of water works stands at each place (a hose reel, a windpump, a paddle steamer: kits.js again), showing how
+  // much is left, with a pipe to the racks.
   // None of this is worked out until util() is first called, so land that is only scenery costs nothing.
   const popUp = (k) => { const c = 1.7, v = k - 1; return 1 + (c + 1) * v * v * v + c * v * v; }; // 0 to 1, overshooting a little on the way
   let building = 0; // which territory is being built (see make): the first has none of this, only its charger and its glass
-  const POWER = 1, PLANT = "#e9b320";
+  const PLANT = 1; // (what kind of plot a unit is, if it is not a rack)
   const _ua = V3(0, 0, 0), _ub = V3(0, 0, 0), _ux = V3(0, 0, 0), _uy = V3(0, 0, 0), _uw = V3(0, 0, 0), _us = V3(0, 0, 0);
   // a point given in a unit's own frame (dx across, y up, dz deep), and one of that frame's three axes
   const pointOn = (u, dx, y, dz, out) => { out.set(dx, y, dz); if (u.b) out.applyMatrix4(u.b); out.x += u.p[0]; out.y += u.p[1]; out.z += u.p[2]; return out; };
@@ -279,21 +271,104 @@ gl_Position = projectionMatrix * mvPosition;
     else out.makeBasis(_ux, _uy, _uw).scale(_us.set(len, t, t));
     return out.setPosition((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   }
-  // something on a unit, centred at (x, y, z) in its frame and turned about its upright axis (for things that spin flat)
-  function umatSpin(u, sx, sy, sz, x, y, z, turn, out) {
-    out.makeTranslation(u.p[0], u.p[1], u.p[2]);
-    if (u.b) out.multiply(u.b);
-    return out.multiply(_t.makeTranslation(x, y, z)).multiply(_z.makeRotationY(turn)).multiply(_s.makeScale(sx, sy, sz));
-  }
   const mix = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); }; // 0..1, the same every time
-  // where a pump can stand: on the ground at p, drawing from the water at w, s big (and `lift` up on a pier, if it stands in the water)
+  // where water works can stand: on the ground at p, drawing from the water at w, s big (and `lift` up on a foot, if they stand in the water)
   const pumpAt = (p, w, s, lift = 0) => ({ p, w, s, lift });
-  // ...or out at sea, on the globe: [lat, lon] of each, s big, on piers that high
-  const SEA = 10 - 0.05; // (how far out the sea is on the globe: see R)
-  const offshore = (list, s, lift = 0.45) => list.map(([lat, lon]) => ({ at: [lat, lon], s, lift: lift * s }));
+  // ...or out at sea, on the globe: [lat, lon] of each, s big, standing that high (and how far out the sea is, if not where it usually is)
+  const SEA = 10 - 0.05; // (see R)
+  const offshore = (list, s, lift = 0, rad = SEA) => list.map(([lat, lon]) => ({ at: [lat, lon], s, lift: lift * s, rad }));
+
+  // ---------- the models in kits.js, stood in the world ----------
+  // The shapes they are made of, each one unit across, its middle at the origin.
+  const KGEO = {
+    box: BOX, cyl: CYL, pyr: CONE,
+    cone: new THREE.ConeGeometry(0.5, 1, 12),
+    ball: new THREE.SphereGeometry(0.5, 14, 10),
+    dome: new THREE.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1).translate(0, -0.5, 0),
+    ring: new THREE.TorusGeometry(0.5, 0.07, 8, 24).rotateX(Math.PI / 2),   // a hoop, lying flat
+    donut: new THREE.TorusGeometry(0.5, 0.2, 10, 24).rotateX(Math.PI / 2),
+    tower: new THREE.LatheGeometry(Array.from({ length: 9 }, (q, k) => { // a cooling tower: wide at the foot, waisted near the top
+      const y = -0.5 + k / 8;
+      return new THREE.Vector2(0.3 * Math.sqrt(1 + ((y - 0.2) / 0.525) ** 2), y);
+    }), 18),
+    wedge: (() => { // a ramp: its slope faces the front, its high edge is at the back
+      const A = [-0.5, -0.5, -0.5], B = [-0.5, -0.5, 0.5], C = [-0.5, 0.5, -0.5], D = [0.5, -0.5, -0.5], E = [0.5, -0.5, 0.5], F = [0.5, 0.5, -0.5];
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([A, B, C, D, F, E, A, D, E, A, E, B, A, C, F, A, F, D, B, E, F, B, F, C].flat(), 3));
+      g.computeVertexNormals();
+      return g;
+    })(),
+  };
+  const AXES = [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)], ORIGIN = V3(0, 0, 0);
+  const _kp = V3(0, 0, 0), _ks = V3(0, 0, 0), _kv = V3(0, 0, 0), _kL = new THREE.Matrix4(), _kR = new THREE.Matrix4(), _kc = new THREE.Color();
+  // where a part is in its own model at time t, with the water that full (level, 0..1)
+  function partAt(p, t, level) {
+    _kp.set(p.p[0], p.p[1], p.p[2]);
+    _ks.set(p.s[0], p.s[1], p.s[2]);
+    if (p.puff) { // it rises, swelling and then fading, over and over
+      const ph = t * p.puff[1] + p.puff[2], k = ph - Math.floor(ph);
+      _kp.x += (p.puff[3] || 0) * k; _kp.y += p.puff[0] * k; _kp.z += (p.puff[4] || 0) * k;
+      _ks.multiplyScalar(Math.pow(Math.sin(Math.PI * k), 0.6));
+    }
+    if (p.pulse) {
+      const k = 1 + p.pulse[0] * Math.sin(t * p.pulse[1] + p.p[0] * 9), ax = p.pulse[2] || "xyz";
+      if (ax.includes("x")) _ks.x *= k;
+      if (ax.includes("y")) { _kp.y += p.s[1] * (k - 1) / 2; _ks.y *= k; }
+      if (ax.includes("z")) _ks.z *= k;
+    }
+    if (p.lvl === "y") { _kp.y += p.s[1] * (level - 1) / 2; _ks.y *= level; }                        // as tall as the water is full
+    else if (p.lvl) { const f = 0.3 + 0.7 * level; _kp.y += p.s[1] * (f - 1) / 2; _ks.multiplyScalar(f); } // ...or as big
+    if (!p.spin) return _kL.compose(_kp, p.q, _ks);
+    _kL.makeTranslation(_kp.x, _kp.y, _kp.z).multiply(_kR.makeRotationAxis(AXES[p.spin[0]], t * p.spin[1] + (p.spin[2] || 0)));
+    if (p.o) _kL.multiply(_kR.makeTranslation(p.o[0], p.o[1], p.o[2]));
+    return _kL.multiply(_kR.compose(ORIGIN, p.q, _ks));
+  }
+  // Some models, each at its own place: sites is [{ F: where (a matrix), s: how big, parts }]. All their parts of one
+  // shape and one kind of surface are a single mesh.
+  function kits(g, sites) {
+    const sets = new Map();
+    for (const site of sites) for (const p of site.parts) {
+      if (p.a) { // a pipe from a to b
+        const d = V3(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]), len = d.length() || 1e-6;
+        p.p = [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2, (p.a[2] + p.b[2]) / 2];
+        p.s = [p.t, len, p.t];
+        p.q = new THREE.Quaternion().setFromUnitVectors(Y, d.divideScalar(len));
+      } else p.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(p.r || [0, 0, 0])));
+      p.live = !!(p.spin || p.puff || p.pulse);  // it moves by itself
+      p.L = partAt(p, 0, 1).clone();             // ...and where it is if it does not
+      const kind = p.c === "led" ? "led" : p.c === "glass" ? "glass" : p.c[0] === "*" ? "glow" : "lit", key = p.g + kind;
+      if (!sets.has(key)) sets.set(key, { g: p.g, kind, list: [] });
+      sets.get(key).list.push(p);
+    }
+    for (const S of sets.values()) {
+      const material = S.kind === "led" ? LED : S.kind === "glass" ? wavy(GLASS.clone())
+        : S.kind === "glow" ? wavy(new THREE.MeshBasicMaterial({ color: 0xffffff }))
+          : wavy(new THREE.MeshLambertMaterial({ color: 0xffffff, side: S.g === "tower" ? THREE.DoubleSide : THREE.FrontSide }));
+      const m = inst(g, KGEO[S.g], material, S.list.length, S.kind === "lit");
+      S.list.forEach((p, i) => {
+        p.m = m; p.i = i;
+        m.setMatrixAt(i, ZERO);
+        if (S.kind === "lit" || S.kind === "glow") m.setColorAt(i, _kc.set(S.kind === "glow" ? p.c.slice(1) : p.c));
+      });
+    }
+    function put(site, p, k, t, level) {
+      if (k <= 0 || ((p.wet || p.lvl) && level <= 0.01)) p.m.setMatrixAt(p.i, ZERO);
+      else p.m.setMatrixAt(p.i, _m.copy(site.F).scale(_kv.setScalar(site.s * k)).multiply(p.live || p.lvl ? partAt(p, t, level) : p.L));
+      p.m.instanceMatrix.needsUpdate = true;
+    }
+    return {
+      // the j-th of them, k of the way up, at time t (and how full the water is): every part of it, or only the ones that move
+      draw(j, k, t, level = 1) { for (const p of sites[j].parts) put(sites[j], p, k, t, level); },
+      step(j, k, t, level = 1) { for (const p of sites[j].parts) if (p.live) put(sites[j], p, k, t, level); },
+      dry(on) { // pipes with no water in them go grey
+        for (const site of sites) for (const p of site.parts) if (p.dry) { p.m.setColorAt(p.i, _kc.set(on ? p.dry : p.c)); p.m.instanceColor.needsUpdate = true; }
+      },
+    };
+  }
 
   function field(g, units, o = {}) {
-    const n = units.length, convert = o.convert !== false, stage = building; // (the rest is worked out later, when `building` may have moved on)
+    const n = units.length, convert = o.convert !== false;
+    const stage = o.as || building; // whose power plant and water works these are (the rest is worked out later, when `building` may have moved on)
     // which plots make the power: the ones nearest a plot a tenth of the way in, so it is close by but never the first to go
     const kind = new Uint8Array(n), pw = [];
     if (stage >= 1 && !o.bare && n >= 8) {
@@ -301,10 +376,9 @@ gl_Position = projectionMatrix * mvPosition;
       const far = (u) => Math.hypot(u.p[0] - a.p[0], u.p[1] - a.p[1], u.p[2] - a.p[2]);
       units.map((u, i) => i).filter((i) => i >= 2).sort((i, j) => far(units[i]) - far(units[j]))
         .slice(0, n < 16 ? 1 : Math.max(2, Math.min(7, Math.round(n * 0.05))))
-        .forEach((i) => { kind[i] = POWER; pw.push(i); });
+        .forEach((i) => { kind[i] = PLANT; pw.push(i); });
     }
     const served = pw.length > 0;
-    const windy = stage >= 5; // out of doors and big enough: the power is made by wind turbines
     let A = null, R = null, last = 0;
     const orig = [], origR = [];
     if (convert) {
@@ -337,40 +411,27 @@ gl_Position = projectionMatrix * mvPosition;
     const white = () => wavy(new THREE.MeshLambertMaterial({ color: 0xffffff }));
     const paint = (m, i, c) => m.setColorAt(i, _c.set(c));
 
-    // ----- the power plant: each plot a yellow base with an exhaust pipe, or a turbine -----
-    const PB = inst(g, BOX, white(), pw.length), PM = inst(g, BOX, white(), pw.length), PL = inst(g, BOX, LED, pw.length, false);
-    const PF = windy ? inst(g, BOX, white(), pw.length * 2) : null;
-    pw.forEach((i, j) => { paint(PB, j, PLANT); paint(PM, j, windy ? "#f3f1e8" : "#4a4f57"); if (PF) { paint(PF, j * 2, "#f3f1e8"); paint(PF, j * 2 + 1, "#f3f1e8"); } });
-    const size = (u) => { const m = Math.min(u.s[0], u.s[2]); return [m, Math.min(m * 2.3, Math.max(u.dh || u.s[1], m * 0.9))]; }; // how wide it is, and how tall things on it stand
-    const deck = (u) => (windy ? 0.3 : 0.62) * size(u)[1]; // how high the yellow base stands
+    // ----- the power plant: on each of its plots, this territory's own kind (kits.js) -----
+    const plots = pw.map((i, j) => {
+      const u = units[i], m = Math.min(u.s[0], u.s[2]);
+      const parts = POWER[stage]({ j, w: u.s[0] / m, d: u.s[2] / m, g0: u.s[1] / m, H: (u.dh || u.s[1]) / m });
+      const F = new THREE.Matrix4().makeTranslation(u.p[0], u.p[1], u.p[2]);
+      if (u.b) F.multiply(u.b);
+      return { F, s: m, parts, tap: parts.tap || [0, 1, 0], roofOnly: !!parts.roofOnly };
+    });
+    const plant = kits(g, plots);
     const grownP = pw.map(() => 0); // how far up each has come, 0..1
-    function power(j, k) { // the j-th power plot, k of the way up
-      const u = units[pw[j]], [m, tall] = size(u), base = deck(u) * k, t = Math.max(0.02, m * 0.12);
-      PB.setMatrixAt(j, umat(u, m * 0.84 * k, base, m * 0.84 * k, 0, _m));
-      PL.setMatrixAt(j, umat(u, m * 0.56 * k, t, Math.max(t, m * 0.3) * k, base, _m));
-      if (windy) PM.setMatrixAt(j, umat(u, m * 0.11, tall * 1.3 * k, m * 0.11, base, _m));           // the mast
-      else PM.setMatrixAt(j, umatAt(u, m * 0.13, tall * 0.5 * k, m * 0.13, base + tall * 0.25 * k, m * 0.27, -m * 0.2, 0, _m)); // an exhaust pipe
-    }
-    function blades(j, k, turn) { // ...and its blades, turned that far round
-      const u = units[pw[j]], [m, tall] = size(u), hub = (0.3 + 1.3) * tall * k, long = Math.max(m, tall * 0.75) * 1.15 * k;
-      for (const q of [0, 1]) PF.setMatrixAt(j * 2 + q, umatAt(u, long, m * 0.1, m * 0.05, hub, 0, m * 0.1, turn + q * Math.PI / 2, _m));
-    }
-    PB.count = PM.count = PL.count = 0;
-    if (PF) PF.count = 0;
-    // what stood on a power plot goes when the plant is built there, not when the racks reach it
-    function keep(i, on) {
-      if (!A) return;
-      A.setMatrixAt(i, on ? orig[i] : ZERO);
-      A.instanceMatrix.needsUpdate = true;
+    // what stood on a power plot goes when the plant is built there, not when the racks reach it (all of it, or only its roof)
+    function keep(j, on) {
+      const i = pw[j];
+      if (A && !plots[j].roofOnly) { A.setMatrixAt(i, on ? orig[i] : ZERO); A.instanceMatrix.needsUpdate = true; }
       if (R) { R.setMatrixAt(i, on ? origR[i] : ZERO); R.instanceMatrix.needsUpdate = true; }
     }
 
-    // ----- the lines -----
-    // Every unit has a corner where a pole could stand, in the aisle where four of them meet, and from each such place a
-    // line can run along the aisle to the next. Of all those, only the lines that lead from the plant to a scattering of
-    // places across the field are built: each by the straightest way, so they share one trunk near the plant and branch
-    // as they go, and a line is drawn thicker the more of the field hangs off it.
-    function lines() {
+    // ----- the ground plan -----
+    // Every unit has a corner where a pole or a pipe stand could go, in the aisle where four of them meet, and from each
+    // such place a line can run along the aisle to the next. Power lines and water mains are both laid over this.
+    function plan() {
       const globe = !!units[0].b;
       const gap = (a, b) => Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]);
       const ds = []; // pitch: how far a unit usually is from its nearest neighbour
@@ -381,14 +442,15 @@ gl_Position = projectionMatrix * mvPosition;
       }
       ds.sort((a, b) => a - b);
       const pitch = ds[ds.length >> 1];
+      // how high the racks usually stand: the water mains lie along their tops, and the power lines go over those
+      const hs = units.map((u) => Math.min(u.dh || u.s[1], 1.2 * pitch)).sort((a, b) => a - b), roof = hs[hs.length >> 1];
       const N = units.map((u) => {
         const m = Math.min(u.s[0], u.s[2]), e = Math.max(0.04 * m, Math.min(0.6 * m, (pitch - m) / 2));
-        const base = pointOn(u, u.s[0] / 2 + e, 0, u.s[2] / 2 + e, V3(0, 0, 0)), up = axisOf(u, 1, V3(0, 0, 0));
-        const h = u.dh || u.s[1], tall = h > 2 * pitch ? 1.6 * pitch : Math.max(1.15 * h + 0.22 * pitch, 0.6 * pitch); // clear of the racks, unless they are towers
-        // (a corner with nothing else beside it sticks out of the field, into the sea or the road: no pole there)
+        const base = pointOn(u, u.s[0] / 2 + e, 0, u.s[2] / 2 + e, V3(0, 0, 0));
+        // (a corner with nothing else beside it sticks out of the field, into the sea or the road: nothing stands there)
         const edge = base.distanceTo(V3(u.p[0], u.p[1], u.p[2])) * 1.15, beside = units.reduce((c, v) => c + (Math.hypot(v.p[0] - base.x, v.p[1] - base.y, v.p[2] - base.z) < edge ? 1 : 0), 0);
-        return { base, up, ex: axisOf(u, 0, V3(0, 0, 0)), ez: axisOf(u, 2, V3(0, 0, 0)), tall, top: base.clone().addScaledVector(up, tall), mid: V3(0, 0, 0),
-          u: { p: [base.x, base.y, base.z], b: u.b }, ok: beside >= 2, to: [], par: -1, way: -1, far: Infinity, on: 0, end: 0, flow: 0, slot: -1, g: 0, need: 0 };
+        return { base, up: axisOf(u, 1, V3(0, 0, 0)), ex: axisOf(u, 0, V3(0, 0, 0)), ez: axisOf(u, 2, V3(0, 0, 0)), h: u.dh || u.s[1],
+          u: { p: [base.x, base.y, base.z], b: u.b }, ok: beside >= 2, to: [] };
       });
       // which way b lies from a: 0 east, 1 west, 2 south, 3 north in a's own frame, or -1 if it is too far off any of them
       const wayTo = (a, b, strict) => {
@@ -410,66 +472,79 @@ gl_Position = projectionMatrix * mvPosition;
         }
         for (const b of best) if (b >= 0) { if (!N[a].to.includes(b)) N[a].to.push(b); if (!N[b].to.includes(a)) N[b].to.push(a); }
       }
-      // the straightest way from the plant to everywhere: a turn costs most of a unit
-      const hub = V3(units[pw[0]].p[0], units[pw[0]].p[1], units[pw[0]].p[2]), done = new Uint8Array(n);
-      let root = -1; // the pole nearest the middle of the plant
-      N.forEach((q, i) => { if (q.ok && (root < 0 || q.base.distanceTo(hub) < N[root].base.distanceTo(hub))) root = i; });
-      if (root < 0) root = pw[0];
-      N[root].far = 0;
-      for (;;) {
+      const mid = units.reduce((c, u) => c.add(_ua.set(u.p[0], u.p[1], u.p[2])), V3(0, 0, 0)).divideScalar(n);
+      const wide = units.reduce((m, u) => Math.max(m, mid.distanceTo(_ua.set(u.p[0], u.p[1], u.p[2]))), 0); // (how far across the field is: lines are drawn thick enough to see from where all of it is in view)
+      const nearest = (p) => { let at = -1; N.forEach((q, i) => { if (q.ok && (at < 0 || q.base.distanceTo(p) < N[at].base.distanceTo(p))) at = i; }); return at; };
+      return { N, pitch, roof, wide, globe, wayTo, nearest };
+    }
+    // Of all the lines there could be, the ones that are built lead from where they start (roots) to a scattering of
+    // places across the field: each by the straightest way, so they share a trunk near the start and branch as they go
+    // (flow: how much of the field hangs off each). dear(a, b): how much longer the aisle from a to b should count as
+    // being, in units, to keep lines out of it where there is another way round.
+    function tree(P, roots, dear) {
+      const { N, pitch, wayTo } = P;
+      const par = new Int32Array(n).fill(-1), way = new Int8Array(n).fill(-1), far = new Float64Array(n).fill(Infinity);
+      const on = new Uint8Array(n), flow = new Float64Array(n), done = new Uint8Array(n), slot = new Int32Array(n).fill(-1);
+      for (const r of roots) far[r] = 0;
+      for (;;) { // the straightest way from the roots to everywhere: a turn costs most of a unit
         let a = -1;
-        for (let i = 0; i < n; i++) if (!done[i] && N[i].far < Infinity && (a < 0 || N[i].far < N[a].far)) a = i;
+        for (let i = 0; i < n; i++) if (!done[i] && far[i] < Infinity && (a < 0 || far[i] < far[a])) a = i;
         if (a < 0) break;
         done[a] = 1;
         for (const b of N[a].to) {
           if (done[b]) continue;
-          const k = wayTo(a, b, false), c = N[a].far + N[a].base.distanceTo(N[b].base) + (N[a].way >= 0 && N[a].way !== k ? pitch * 0.8 : 0) + pitch * 0.05 * mix(a, b);
-          if (c < N[b].far) { N[b].far = c; N[b].par = a; N[b].way = k; }
+          const k = wayTo(a, b, false);
+          const c = far[a] + N[a].base.distanceTo(N[b].base) + (way[a] >= 0 && way[a] !== k ? pitch * 0.8 : 0) + pitch * (0.05 * mix(a, b) + (dear ? dear(a, b) : 0));
+          if (c < far[b]) { far[b] = c; par[b] = a; way[b] = k; }
         }
       }
-      // where the lines end: a place for every eleven units or so, each as far as can be from the plant and from the others
-      const ends = [], away = N.map((q) => (q.far < Infinity ? q.base.distanceTo(N[root].base) : -1));
+      // where the lines end: a place for every eleven units or so, each as far as can be from the roots and from the others
+      const away = N.map((q, i) => (far[i] < Infinity ? roots.reduce((d, r) => Math.min(d, q.base.distanceTo(N[r].base)), Infinity) : -1));
+      for (const r of roots) on[r] = 1;
       for (let k = Math.max(3, Math.min(80, Math.round(n / 11))); k > 0; k--) {
         let e = -1;
         for (let i = 0; i < n; i++) if (away[i] > 0 && (e < 0 || away[i] > away[e])) e = i;
         if (e < 0) break;
-        ends.push(e);
+        for (let i = e; i >= 0; i = par[i]) { on[i] = 1; flow[i]++; }
         for (let i = 0; i < n; i++) if (away[i] > 0) away[i] = Math.min(away[i], N[i].base.distanceTo(N[e].base));
       }
-      N[root].on = 1;
-      for (const e of ends) { N[e].end = 1; for (let i = e; i >= 0; i = N[i].par) { N[i].on = 1; N[i].flow++; } }
-      // as thick as it takes to be seen from where the whole field is in view
-      const mid = units.reduce((c, u) => c.add(_ua.set(u.p[0], u.p[1], u.p[2])), V3(0, 0, 0)).divideScalar(n);
-      const wide = units.reduce((m, u) => Math.max(m, mid.distanceTo(_ua.set(u.p[0], u.p[1], u.p[2]))), 0);
+      const ord = N.map((q, i) => i).filter((i) => on[i]).sort((i, j) => far[i] - far[j]); // (the roots first, and every place after the one it hangs from)
+      ord.forEach((i, k) => { slot[i] = k; });
+      // each unit is served from the place on the tree nearest it
+      const feed = N.map((q) => { let best = ord[0]; for (const i of ord) if (N[i].base.distanceTo(q.base) < N[best].base.distanceTo(q.base)) best = i; return slot[best]; });
+      return { par, way, on, flow, ord, slot, feed, most: ord.reduce((m, i) => Math.max(m, flow[i]), 1) };
+    }
+
+    // ----- the power lines: poles along the tree from the plant, and wires between them that glow -----
+    function lines(P, T) {
+      const { N, pitch, wide, globe } = P, np = T.ord.length;
       const thin = Math.max(pitch * 0.012, wide * 0.003), post = Math.max(pitch * 0.045, thin * 1.5);
-      const ord = N.map((q, i) => i).filter((i) => N[i].on).sort((i, j) => N[i].far - N[j].far), P = ord.length; // (the plant first, and every pole after the one it hangs from)
-      // each unit is fed from the pole nearest it
-      const feed = N.map((q) => { let best = ord[0]; for (const i of ord) if (N[i].base.distanceTo(q.base) < N[best].base.distanceTo(q.base)) best = i; return best; });
-      ord.forEach((i, k) => {
-        const q = N[i];
-        q.slot = k;
-        if (q.par < 0) return;
-        const a = N[q.par].top, b = q.top;
-        q.mid.addVectors(a, b).multiplyScalar(0.5);
-        if (globe) q.mid.setLength((a.length() + b.length()) / 2); // over the curve of the world
-        else q.mid.addScaledVector(q.up, -0.07 * a.distanceTo(b));   // it sags
-        q.thick = thin * (0.75 + 1.3 * Math.sqrt(q.flow / Math.max(1, ends.length)));
+      const Q = T.ord.map((i) => { // each pole: clear of the racks (unless they are towers) and of the water mains
+        const q = N[i], tall = Math.max(q.h > 2 * pitch ? 1.6 * pitch : Math.max(1.15 * q.h + 0.22 * pitch, 0.6 * pitch), P.roof + 0.3 * pitch);
+        return { q, par: T.par[i] < 0 ? -1 : T.slot[T.par[i]], across: T.way[i] === 0 || T.way[i] === 1, tall, top: q.base.clone().addScaledVector(q.up, tall), mid: V3(0, 0, 0), thick: 0, g: 0, need: 0 };
       });
-      const NB = inst(g, BOX, white(), P * 2), W = inst(g, BOX, LED, P * 2 + pw.length, false);
+      Q.forEach((s, k) => {
+        if (s.par < 0) return;
+        const a = Q[s.par].top, b = s.top;
+        s.mid.addVectors(a, b).multiplyScalar(0.5);
+        if (globe) s.mid.setLength((a.length() + b.length()) / 2); // over the curve of the world
+        else s.mid.addScaledVector(s.q.up, -0.07 * a.distanceTo(b)); // it sags
+        s.thick = thin * (0.75 + 1.3 * Math.sqrt(T.flow[T.ord[k]] / T.most)); // thicker, the more of the field hangs off it
+      });
+      const NB = inst(g, BOX, white(), np * 2), W = inst(g, BOX, LED, np * 2 + pw.length, false);
       for (let i = 0; i < NB.count; i++) { NB.setMatrixAt(i, ZERO); paint(NB, i, stage <= 5 ? "#7a5a3c" : "#b4bcc3"); } // wooden poles, then steel
       for (let i = 0; i < W.count; i++) W.setMatrixAt(i, ZERO);
-      function pole(i, k) { // k: 0 not there, 1 standing
-        const q = N[i], s = q.slot, across = q.way === 0 || q.way === 1; // (its arm lies across the line that comes to it)
-        const arm = Math.min(q.tall * 0.36, pitch * 0.42) * k;
-        NB.setMatrixAt(s * 2, k > 0 ? umat(q.u, post, q.tall * k, post, 0, _m) : ZERO);
-        NB.setMatrixAt(s * 2 + 1, k > 0 ? umat(q.u, across ? post * 0.8 : arm, post * 0.8, across ? arm : post * 0.8, q.tall * k * 0.88, _m) : ZERO);
+      function pole(k, up) { // up: 0 not there, 1 standing (its arm lies across the line that comes to it)
+        const s = Q[k], arm = Math.min(s.tall * 0.36, pitch * 0.42) * up;
+        NB.setMatrixAt(k * 2, up > 0 ? umat(s.q.u, post, s.tall * up, post, 0, _m) : ZERO);
+        NB.setMatrixAt(k * 2 + 1, up > 0 ? umat(s.q.u, s.across ? post * 0.8 : arm, post * 0.8, s.across ? arm : post * 0.8, s.tall * up * 0.88, _m) : ZERO);
       }
-      function wire(i, k) { // k: how much of the way from the pole before it the wire has got
-        const q = N[i], s = q.slot;
-        if (q.par < 0) return;
-        const a = N[q.par].top, b = q.top;
-        W.setMatrixAt(s * 2, k > 0 ? span(a, _ua.lerpVectors(a, q.mid, Math.min(1, k * 2)), q.thick, q.up, _m) : ZERO);
-        W.setMatrixAt(s * 2 + 1, k > 0.5 ? span(q.mid, _ua.lerpVectors(q.mid, b, k * 2 - 1), q.thick, q.up, _m) : ZERO);
+      function wire(k, got) { // got: how much of the way from the pole before it the wire has come
+        const s = Q[k];
+        if (s.par < 0) return;
+        const a = Q[s.par].top;
+        W.setMatrixAt(k * 2, got > 0 ? span(a, _ua.lerpVectors(a, s.mid, Math.min(1, got * 2)), s.thick, s.q.up, _m) : ZERO);
+        W.setMatrixAt(k * 2 + 1, got > 0.5 ? span(s.mid, _ua.lerpVectors(s.mid, s.top, got * 2 - 1), s.thick, s.q.up, _m) : ZERO);
       }
       let key = -1, busy = false;
       return {
@@ -477,100 +552,117 @@ gl_Position = projectionMatrix * mvPosition;
         grow(powered, on, dt, feeders) {
           if (key !== powered * 2 + (on ? 1 : 0)) {
             key = powered * 2 + (on ? 1 : 0);
-            for (const i of ord) N[i].need = 0;
-            if (on) for (let i = Math.min(n, powered) - 1; i >= 0; i--) N[feed[i]].need = 1;
-            for (let k = P - 1; k > 0; k--) if (N[ord[k]].need) N[N[ord[k]].par].need = 1; // and every pole on the way there
-            if (on) N[root].need = 1;
+            for (const s of Q) s.need = 0;
+            if (on) for (let i = Math.min(n, powered) - 1; i >= 0; i--) Q[T.feed[i]].need = 1;
+            for (let k = np - 1; k > 0; k--) if (Q[k].need) Q[Q[k].par].need = 1; // and every pole on the way there
+            if (on) Q[0].need = 1;
             busy = true;
           }
           if (!busy && !feeders) return;
           let moved = false;
           busy = false;
-          for (const i of ord) {
-            const q = N[i];
-            if (q.g === q.need) continue;
+          Q.forEach((s, k) => {
+            if (s.g === s.need) return;
             busy = true;
-            if (q.need && q.par >= 0 && N[q.par].g < 0.6) continue; // the line has not got this far yet
-            q.g = q.need ? Math.min(1, q.g + dt / 0.1) : Math.max(0, q.g - dt / 0.1);
-            pole(i, popUp(Math.max(0, Math.min(1, q.g * 2 - (q.par < 0 ? 0 : 1)))));
-            wire(i, q.g);
+            if (s.need && s.par >= 0 && Q[s.par].g < 0.6) return; // the line has not got this far yet
+            s.g = s.need ? Math.min(1, s.g + dt / 0.1) : Math.max(0, s.g - dt / 0.1);
+            pole(k, popUp(Math.max(0, Math.min(1, s.g * 2 - (s.par < 0 ? 0 : 1)))));
+            wire(k, s.g);
             moved = true;
-          }
+          });
           if (!moved && !feeders) return;
           // a wire from each power plot that is up to the first pole
           pw.forEach((i, j) => {
-            const u = units[i], k = popUp(grownP[j]);
-            W.setMatrixAt(P * 2 + j, grownP[j] > 0 && N[root].g >= 1
-              ? span(N[root].top, pointOn(u, 0, deck(u) * k, 0, _ub), thin * 1.6, N[root].up, _m) : ZERO);
+            const k = popUp(grownP[j]) * plots[j].s, at = plots[j].tap; // (to where that plot says its lines leave from)
+            W.setMatrixAt(np * 2 + j, grownP[j] > 0 && Q[0].g >= 1
+              ? span(Q[0].top, pointOn(units[i], at[0] * k, at[1] * k, at[2] * k, _ub), thin * 1.1, Q[0].q.up, _m) : ZERO);
           });
           NB.instanceMatrix.needsUpdate = W.instanceMatrix.needsUpdate = true;
         },
       };
     }
 
-    // ----- the pumps -----
-    function plumb() {
+    // ----- the water: works at each place the territory says the water is (its own kind: kits.js), and mains from them -----
+    // The mains are laid as the power lines are, along the aisles and branching as they go, but low: along the tops of
+    // the racks, on short stands, and out of the aisles the power lines took wherever there is another way round. They
+    // go as far as the racks do, and each of the works stands once racks are being fed from it.
+    function plumb(P, lit) {
+      const { N, pitch, wide, globe } = P;
       const S = (o.water || []).map((w) => {
-        const s = w.s, p = V3(0, 0, 0), up = V3(0, 1, 0), X = V3(1, 0, 0);
-        if (w.at) { up.copy(dirOf(w.at[0], w.at[1])); p.copy(up).multiplyScalar(SEA); } else p.set(w.p[0], w.p[1], w.p[2]);
-        let tgt = 0, best = Infinity; // the nearest rack: where its pipe goes
-        units.forEach((u, i) => { const d = Math.hypot(u.p[0] - p.x, u.p[1] - p.y, u.p[2] - p.z); if (d < best && !kind[i]) { best = d; tgt = i; } });
-        const u = units[tgt], T = V3(u.p[0], u.p[1], u.p[2]), flat = _ua.subVectors(p, T).addScaledVector(up, -_ua.dot(up)), d = flat.length() || 1;
+        const s = w.s, at = V3(0, 0, 0), up = V3(0, 1, 0), X = V3(1, 0, 0);
+        if (w.at) { up.copy(dirOf(w.at[0], w.at[1])); at.copy(up).multiplyScalar(w.rad); } else at.set(w.p[0], w.p[1], w.p[2]);
+        const root = Math.max(0, P.nearest(at)), flat = _ua.subVectors(at, N[root].base).addScaledVector(up, -_ua.dot(up)), d = flat.length() || 1; // where its main starts
         let wx = s, wy = 0;
         if (w.at) X.copy(flat).divideScalar(d); // out at sea, it faces away from the land
-        else { X.set(w.w[0] - p.x, 0, w.w[2] - p.z); wx = X.length(); X.normalize(); wy = w.w[1] - p.y; }
-        T.addScaledVector(flat, Math.min(1, Math.min(u.s[0], u.s[2]) * 0.5 / d)).addScaledVector(up, 0.1 * s); // (the near edge of that rack)
-        return { s, lift: w.lift || 0, up, X, T, tgt, wx: Math.max(0.95 * s, wx), wy, g: 0, turn: 0,
-          u: { p: [p.x, p.y, p.z], b: new THREE.Matrix4().makeBasis(X, up, V3(0, 0, 0).crossVectors(X, up)) } };
-      }).sort((a, b) => a.tgt - b.tgt);
-      if (!S.length) return null;
-      const G = o.waterIn || g, np = S.length;
-      const WX = inst(G, BOX, white(), np * 5), WD = inst(G, CYL, white(), np * 5);
-      const WG = inst(G, CYL, wavy(GLASS.clone()), np, false), WW = inst(G, CYL, wavy(new THREE.MeshLambertMaterial({ color: WATER })), np, false);
-      S.forEach((q, j) => {
-        ["#c9cdd0", "#6f7a84", "#39424c", "#f3f1e8", "#f3f1e8"].forEach((c, k) => paint(WX, j * 5 + k, c)); // pad, pier, motor, the two arms of its fan
-        ["#2f72d8", "#9fb0bf", "#9fb0bf", "#9fb0bf", "#3b86e8"].forEach((c, k) => paint(WD, j * 5 + k, c)); // pump, three lengths of intake, the pipe to the racks
-        for (let k = 0; k < 5; k++) { WX.setMatrixAt(j * 5 + k, ZERO); WD.setMatrixAt(j * 5 + k, ZERO); }
-        WG.setMatrixAt(j, ZERO); WW.setMatrixAt(j, ZERO);
+        else { X.set(w.w[0] - at.x, 0, w.w[2] - at.z); wx = X.length(); X.normalize(); wy = w.w[1] - at.y; }
+        return { P: at, up, X, Z: V3(0, 0, 0).crossVectors(X, up), s, wx: Math.max(0.95, wx / s), wy: wy / s, lift: (w.lift || 0) / s, root, g: 0, t: 0 };
       });
-      let level = -1, wet = true;
-      function draw(j, k) { // the j-th pump, k of the way up
-        const q = S[j], u = q.u, s = q.s * k, y0 = q.lift * k, top = y0 + 0.12 * s, zb = 0.3 * s, yb = top + 0.3 * s, pipe = 0.26 * s;
-        if (k <= 0) { for (let i = 0; i < 5; i++) { WX.setMatrixAt(j * 5 + i, ZERO); WD.setMatrixAt(j * 5 + i, ZERO); } WG.setMatrixAt(j, ZERO); WW.setMatrixAt(j, ZERO); return; }
-        WX.setMatrixAt(j * 5, umat(u, 1.6 * s, 0.12 * s, 1.25 * s, y0, _m));                                    // the pad it stands on
-        WX.setMatrixAt(j * 5 + 1, q.lift ? umat(u, 0.55 * s, y0 + 0.5 * s, 0.55 * s, -0.5 * s, _m) : ZERO);     // and the pier under that, out in the water
-        WX.setMatrixAt(j * 5 + 2, umatAt(u, 0.44 * s, 0.5 * s, 0.5 * s, top + 0.25 * s, -0.5 * s, zb, 0, _m)); // the motor
-        WD.setMatrixAt(j * 5, span(pointOn(u, -0.3 * s, yb, zb, _ua), pointOn(u, 0.52 * s, yb, zb, _ub), 0.6 * s, q.up, _m, true)); // the pump
-        // the intake: up as far as it has to go, across to over the water, and down into it
-        const wx = q.wx * k, wy = q.wy * k, over = Math.max(yb, wy + 0.32 * s);
-        WD.setMatrixAt(j * 5 + 1, over > yb + 1e-3 ? span(pointOn(u, 0.62 * s, yb, zb, _ua), pointOn(u, 0.62 * s, over + pipe / 2, zb, _ub), pipe, q.X, _m, true) : ZERO);
-        WD.setMatrixAt(j * 5 + 2, span(pointOn(u, 0.5 * s, over, zb, _ua), pointOn(u, wx, over, 0, _ub), pipe, q.up, _m, true));
-        WD.setMatrixAt(j * 5 + 3, span(pointOn(u, wx, over + pipe / 2, 0, _ua), pointOn(u, wx, wy - 0.25 * s, 0, _ub), pipe, q.X, _m, true));
-        // the tank, with what is left showing, and the pipe from it to the racks
-        WG.setMatrixAt(j, umatAt(u, 0.6 * s, 1.1 * s, 0.6 * s, top + 0.55 * s, -0.3 * s, -0.3 * s, 0, _m));
-        WW.setMatrixAt(j, wet ? umatAt(u, 0.5 * s, 1.04 * s * level, 0.5 * s, top + 0.02 * s + 0.52 * s * level, -0.3 * s, -0.3 * s, 0, _m) : ZERO);
-        pointOn(u, -0.3 * s, y0 + 0.22 * s, -0.3 * s, _ua);
-        WD.setMatrixAt(j * 5 + 4, span(_ua, _ub.lerpVectors(_ua, q.T, Math.min(1, k)), 0.2 * s, q.up, _m, true));
+      if (!S.length) return null;
+      // (out of the power lines' aisles, and by way of the plots that are built on first, so the mains keep to where the racks are)
+      const T = tree(P, [...new Set(S.map((q) => q.root))], (a, b) => (lit.on[a] && lit.on[b] && (lit.par[a] === b || lit.par[b] === a) ? 1.5 : 0) + 1.2 * b / n);
+      const np = T.ord.length, fat = Math.max(pitch * 0.06, wide * 0.0055), y0 = P.roof + fat * 0.6;
+      const Q = T.ord.map((i, k) => {
+        const q = N[i];
+        return { q, par: T.par[i] < 0 ? -1 : T.slot[T.par[i]], at: q.base.clone().addScaledVector(q.up, y0), mid: V3(0, 0, 0), thick: fat * (0.7 + 0.9 * Math.sqrt(T.flow[i] / T.most)), g: 0, need: 0 };
+      });
+      for (const s of Q) {
+        if (s.par < 0) continue;
+        s.mid.addVectors(Q[s.par].at, s.at).multiplyScalar(0.5);
+        if (globe) s.mid.setLength((Q[s.par].at.length() + s.at.length()) / 2); // round the curve of the world
       }
+      // the works, each with its own pipe to where its main starts
+      for (const q of S) {
+        const t = _ub.copy(Q[T.slot[q.root]].at).sub(q.P);
+        q.parts = WATER_WORKS[stage]({ wx: q.wx, wy: q.wy, lift: q.lift, t: [t.dot(q.X) / q.s, t.dot(q.up) / q.s, t.dot(q.Z) / q.s] });
+        q.F = new THREE.Matrix4().makeBasis(q.X, q.up, q.Z).setPosition(q.P);
+      }
+      const works = kits(o.waterIn || g, S);
+      const main = wavy(new THREE.MeshLambertMaterial({ color: "#3b86e8" }));
+      const ST = inst(g, BOX, white(), np), PP = inst(g, CYL, main, np * 2), PJ = inst(g, KGEO.ball, main, np);
+      for (let k = 0; k < np; k++) { ST.setMatrixAt(k, ZERO); paint(ST, k, "#9fb0bf"); PP.setMatrixAt(k * 2, ZERO); PP.setMatrixAt(k * 2 + 1, ZERO); PJ.setMatrixAt(k, ZERO); }
+      function lay(k) { // the k-th length of main: its pipe as far as it has come, then the stand and the joint at its end
+        const s = Q[k], got = s.g, end = popUp(Math.max(0, Math.min(1, got * 2 - (s.par < 0 ? 0 : 1))));
+        if (s.par >= 0) {
+          const a = Q[s.par].at;
+          PP.setMatrixAt(k * 2, got > 0 ? span(a, _ua.lerpVectors(a, s.mid, Math.min(1, got * 2)), s.thick, s.q.up, _m, true) : ZERO);
+          PP.setMatrixAt(k * 2 + 1, got > 0.5 ? span(s.mid, _ua.lerpVectors(s.mid, s.at, got * 2 - 1), s.thick, s.q.up, _m, true) : ZERO);
+        }
+        ST.setMatrixAt(k, end > 0 ? umat(s.q.u, fat * 0.5, y0 * end, fat * 0.5, 0, _m) : ZERO);
+        PJ.setMatrixAt(k, end > 0 ? _m.makeTranslation(s.at.x, s.at.y, s.at.z).scale(_kv.setScalar((s.par < 0 ? fat * 1.6 : s.thick) * 1.25 * end)) : ZERO);
+      }
+      let level = -1, wet = true, key = -1, busy = false;
       return {
+        sites: S,
+        // full: how full the water is (0..1)
         grow(full, dt) {
           const moved = Math.abs(full - level) > 0.004, was = wet;
           if (moved) { level = Math.max(0, Math.min(1, full)); wet = level > 0.01; }
-          if (wet !== was) { S.forEach((q, j) => paint(WD, j * 5 + 4, wet ? "#3b86e8" : "#a9afb5")); WD.instanceColor.needsUpdate = true; } // a dry pipe
-          let any = false, all = false;
+          if (wet !== was) { works.dry(!wet); main.color.set(wet ? "#3b86e8" : "#a9afb5"); } // pipes with no water in them go grey
+          if (key !== last) { // the mains that are wanted: the ones on the way to a rack that is there
+            key = last;
+            for (const s of Q) s.need = 0;
+            for (let i = 0; i < last; i++) if (!kind[i]) Q[T.feed[i]].need = 1;
+            for (let k = np - 1; k > 0; k--) if (Q[k].need && Q[k].par >= 0) Q[Q[k].par].need = 1;
+            busy = true;
+          }
           S.forEach((q, j) => {
-            const to = last > 0 && (j === 0 || q.tgt < last) ? 1 : 0, was = q.g; // the first as soon as there is a rack, the rest as the racks reach them
-            if (was !== to) q.g = to > was ? Math.min(1, was + dt / 0.35) : Math.max(0, was - dt / 0.35);
-            if (q.g !== was || (moved && q.g > 0)) { draw(j, popUp(q.g)); all = true; }
-            if (q.g > 0) { // the fan on the motor: it turns while there is water to pump
-              const s = q.s * popUp(q.g), y = q.lift * popUp(q.g) + 0.12 * s + 0.56 * s;
-              if (wet && !calm) q.turn += Math.min(dt, 0.1) * 5;
-              for (const a of [0, 1]) WX.setMatrixAt(j * 5 + 3 + a, umatSpin(q.u, 0.62 * s, 0.05 * s, 0.1 * s, -0.5 * s, y, 0.3 * s, q.turn + a * Math.PI / 2, _m));
-              any = true;
-            }
+            const to = Q[T.slot[q.root]].need, g0 = q.g;
+            if (g0 !== to) q.g = to > g0 ? Math.min(1, g0 + dt / 0.35) : Math.max(0, g0 - dt / 0.35);
+            if (q.g <= 0 && g0 <= 0) return;
+            if (wet && !calm) q.t += Math.min(dt, 0.1); // what turns, turns while there is water
+            if (q.g !== g0 || moved) works.draw(j, popUp(q.g), q.t, level);
+            else works.step(j, 1, q.t, level);
           });
-          if (any || all) WX.instanceMatrix.needsUpdate = true;
-          if (all) WD.instanceMatrix.needsUpdate = WG.instanceMatrix.needsUpdate = WW.instanceMatrix.needsUpdate = true;
+          if (!busy) return;
+          busy = false;
+          Q.forEach((s, k) => {
+            if (s.g === s.need) return;
+            busy = true;
+            if (s.need && (s.par >= 0 ? Q[s.par].g < 0.6 : !S.some((q) => T.slot[q.root] === k && q.g >= 0.6))) return; // nothing has got this far yet
+            s.g = s.need ? Math.min(1, s.g + dt / 0.1) : Math.max(0, s.g - dt / 0.1);
+            lay(k);
+          });
+          ST.instanceMatrix.needsUpdate = PP.instanceMatrix.needsUpdate = PJ.instanceMatrix.needsUpdate = true;
         },
       };
     }
@@ -580,30 +672,38 @@ gl_Position = projectionMatrix * mvPosition;
       n, units,
       rack: (i) => !kind[i], // (a few units are where the power is made)
       // Build what the racks need. share: how much of the power the GPUs want has been bought (0..1): that much of the
-      // plant stands, and its lines reach that many of the racks. full: how full the water is (0..1). turn: how far round
-      // the turbines' blades are. dt: seconds since last time (a big one, and everything is simply there).
+      // plant stands, and its lines reach that many of the racks. full: how full the water is (0..1). turn: the plant's
+      // clock, which runs as fast as it has power. dt: seconds since last time (a big one, and everything is simply there).
       util(share, full, turn, dt) {
         if (!served) return;
-        if (!planned) { planned = true; net = lines(); pumps = plumb(); }
+        if (!planned) { // (where everything goes is only worked out now)
+          planned = true;
+          const P = plan(), hub = V3(units[pw[0]].p[0], units[pw[0]].p[1], units[pw[0]].p[2]), first = P.nearest(hub); // the lines start at the pole nearest the middle of the plant
+          const lit = tree(P, [first < 0 ? pw[0] : first]);
+          net = lines(P, lit);
+          pumps = plumb(P, lit);
+        }
         share = Math.max(0, Math.min(1, share));
         const wantP = last > 0 && share > 0 ? Math.max(1, Math.round(pw.length * share * Math.min(1, 0.3 + last / n))) : 0;
-        let topP = 0, dirtyP = false;
+        let dirtyP = false;
         pw.forEach((i, j) => {
-          const to = j < wantP ? 1 : 0, was = grownP[j];
+          const to = j < wantP ? 1 : 0, was = grownP[j], t = turn / 3 + j * 0.37;
           if (was !== to) {
             grownP[j] = to > was ? Math.min(1, was + dt / 0.35) : Math.max(0, was - dt / 0.35);
-            if ((was > 0) !== (grownP[j] > 0)) keep(i, grownP[j] <= 0);
-            power(j, popUp(grownP[j]));
+            if ((was > 0) !== (grownP[j] > 0)) keep(j, grownP[j] <= 0);
+            plant.draw(j, popUp(grownP[j]), t);
             dirtyP = true;
-          }
-          if (grownP[j] > 0) { topP = j + 1; if (PF) blades(j, popUp(grownP[j]), turn + j * 0.9); }
+          } else if (was > 0) plant.step(j, 1, t);
         });
-        PB.count = PM.count = PL.count = topP;
-        if (dirtyP) PB.instanceMatrix.needsUpdate = PM.instanceMatrix.needsUpdate = PL.instanceMatrix.needsUpdate = true;
-        if (PF) { PF.count = topP * 2; if (topP) PF.instanceMatrix.needsUpdate = true; }
         net.grow(Math.round(last * share), wantP > 0, dt, dirtyP);
         if (pumps) pumps.grow(full, dt);
       },
+      // (for a close look: the middle of each plot of the plant, or of each of the water works, and how big it is; and the racks out of the way)
+      spots: (what) => (what === "water" ? (pumps ? pumps.sites : []) : plots).map((q) => {
+        const top = q.parts.reduce((h, p) => Math.max(h, p.p[1] + (p.a ? 0 : p.s[1] / 2)), 0);
+        return { p: V3(0, top / 2, 0).applyMatrix4(_m.copy(q.F).scale(_kv.setScalar(q.s))), r: q.s * Math.max(1, top / 2) };
+      }),
+      bare(on) { B.visible = L.visible = !on; },
       get k() { return last; }, // how many are converted (the first k of units)
       set(k) {
         k = Math.max(0, Math.min(n, Math.round(k)));
@@ -728,12 +828,14 @@ gl_Position = projectionMatrix * mvPosition;
     return { na: colorLand(na), rest: colorLand(rest), sea };
   }
   const NA_AZ = -100 * RAD;
-  // where the pumps stand at sea: in a lake and off three coasts; in the bays of the north; in the seas between the
-  // continents; and, once the sea itself is being built on, wherever four plates meet
-  const SEA_USA = offshore([[44, -85.6], [27.6, -91.5], [33.5, -75.6], [37, -124.5]], 0.2);
-  const SEA_NA = offshore([[56.25, -82.5], [56.25, -142.5], [26.25, -90], [48.75, -48.75]], 0.5);
-  const SEA_WORLD = offshore([[33.75, 18.75], [56.25, 3.75], [3.75, 3.75], [11.25, 86.25], [-11.25, -33.75], [-18.75, 116.25], [-63.75, 41.25]], 0.52);
+  // where the water works stand at sea: in a lake and off three coasts; in the bays of the north and the Caribbean; in
+  // the seas between the continents; and, once the sea itself is being built on, wherever four plates meet
+  const SEA_USA = offshore([[44, -85.6], [27.6, -91.5], [33.5, -75.6], [37, -124.5]], 0.3);
+  const SEA_NA = offshore([[56.25, -82.5], [56.25, -142.5], [18.75, -78.75], [48.75, -48.75]], 0.55);
+  const SEA_WORLD = offshore([[33.75, 18.75], [56.25, 3.75], [3.75, 3.75], [11.25, 86.25], [-11.25, -33.75], [-18.75, 116.25], [-63.75, 41.25]], 0.55);
   const SEA_DEEP = offshore([[0, -135], [22.5, -165], [-30, -112.5], [15, 165], [-22.5, -22.5], [-22.5, 75]], 0.52, 1.05);
+  // ...and, once there is no sea, where the drills stand: each in a clearing where four towers would have been
+  const DRILLS = offshore([[30, -150], [-22.5, -60], [15, 30], [22.5, 120], [-30, 150], [0, -105]], 1.25, 0, R);
 
   // ---------- small animations, for when a place reacts ----------
   const anims = [];
@@ -835,9 +937,16 @@ gl_Position = projectionMatrix * mvPosition;
       for (const [w, h, d, c, x, y, z] of [[0.45, 1.5, 0.4, "#f4f1e6", -1.2, 0, -7.02], [1.5, 0.38, 0.95, "#f4f1e6", -1.2, 1.5, -6.82],
         [0.12, 0.42, 0.12, "#97a3af", -1.2, 1.88, -7.16], [0.1, 0.1, 0.36, "#97a3af", -1.2, 2.22, -7.04]]) slab(g, w, h, d, c, x, y, z);
       mesh(g, BOX, fixed(WATER), 1.24, 0.05, 0.68, -1.2, 1.86, -6.8, false);
-      const blocked = (x, z) => inRect(x, z, -5.1, -3.8, 5.4, 7.8) || inRect(x, z, 4.6, -5.9, 5.8, 3.8) || inRect(x, z, -0.5, -6.4, 4.4, 1.7);
+      // ...and the toilet, moved in beside it: its lid is up, and it is the other place the water comes from
+      for (const [w, h, d, c, x, y, z] of [[1.15, 1.05, 0.42, "#f4f1e6", 1.15, 0.85, -7.06], [1.25, 0.1, 0.5, "#e6e2d6", 1.15, 1.9, -7.06],
+        [0.16, 0.08, 0.06, "#97a3af", 0.75, 1.6, -6.83], [0.9, 0.95, 0.08, "#f4f1e6", 1.15, 0.88, -6.8]]) slab(g, w, h, d, c, x, y, z);
+      mesh(g, CYL, fixed("#f4f1e6"), 0.75, 0.52, 0.9, 1.15, 0, -6.42);
+      mesh(g, CYL, fixed("#f4f1e6"), 1, 0.36, 1.16, 1.15, 0.5, -6.36);
+      mesh(g, CYL, fixed(WATER), 0.66, 0.05, 0.8, 1.15, 0.84, -6.34, false);
+      const blocked = (x, z) => inRect(x, z, -5.1, -3.8, 5.4, 7.8) || inRect(x, z, 4.6, -5.9, 5.8, 3.8) || inRect(x, z, 0, -6.05, 4.6, 2.7);
       const units = near(rackGrid(-6.4, 6.6, -6.2, 6.6, 1.45, [0.95, 2.3, 0.95], blocked), 4.6, 0, -6.1).slice(0, 40);
-      return { f: field(g, units, { convert: false, water: [pumpAt([0.5, 0, -6.5], [-1.2, 1.88, -6.8], 0.95)] }), r: 11, el: 0.62, swing: [0.78, 0.42], foot: [15, 7, 15], slot: { p: [4.6, 1.95, -5.9], k: 0.3 }, fx: {
+      const water = [pumpAt([-1.2, 0, -5.45], [-1.2, 1.88, -6.8], 0.95), pumpAt([1.15, 0, -5.2], [1.15, 0.86, -6.34], 0.95)]; // a jug at each
+      return { f: field(g, units, { convert: false, water }), r: 11, el: 0.62, swing: [0.78, 0.42], foot: [15, 7, 15], slot: { p: [4.6, 1.95, -5.9], k: 0.3 }, fx: {
         hum() { ripple(V3(0, 0, 0), 1.6); kick = 1; return V3(0, 1.2, 3); },
         poster() {
           if (!poster.userData.down) {
@@ -1067,7 +1176,7 @@ gl_Position = projectionMatrix * mvPosition;
     function northAmerica(g) {
       ball(g, R - 0.05, fixed(WATER));
       const w = worldLand();
-      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA }).full(); // (in the order it was built in, so its power plant stays where it was)
+      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA, as: 8 }).full(); // (in the order it was built in, and as it was, so its power plant stays what and where it was)
       field(g, w.rest, { bare: true });
       return { f: field(g, byDir(w.na, USA_DIR), { water: SEA_NA }), r: 8.5, el: 0.5, swing: [NA_AZ, 0.2], T: NA_DIR.clone().multiplyScalar(R * 0.72), globe: true, fx: {
         canada: geo(58, -105), moose: geo(62, -125), mexico: geo(23, -102), greenland: geo(72, -40),
@@ -1078,8 +1187,8 @@ gl_Position = projectionMatrix * mvPosition;
     function continents(g) {
       ball(g, R - 0.05, fixed(WATER));
       const w = worldLand();
-      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA }).full();
-      field(g, byDir(w.na, USA_DIR), { water: SEA_NA }).full();
+      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA, as: 8 }).full();
+      field(g, byDir(w.na, USA_DIR), { water: SEA_NA, as: 9 }).full();
       return { f: field(g, byDir(w.rest, NA_DIR), { water: SEA_WORLD }), r: 15, el: 0.35, swing: null, globe: true, fx: {
         france: geo(47, 2), germany: geo(51, 10), uk: geo(54, -2), penguins: geo(-78, 30), un: geo(41, -74),
         italy: geo(42.5, 12.5), australia: geo(-25, 134), brazil: geo(-10, -52),
@@ -1088,14 +1197,19 @@ gl_Position = projectionMatrix * mvPosition;
     function oceans(g) {
       ball(g, R - 0.1, fixed("#17406e"));
       const w = worldLand();
-      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA }).full();
-      field(g, byDir(w.na, USA_DIR), { water: SEA_NA }).full();
-      field(g, byDir(w.rest, NA_DIR), { water: SEA_WORLD }).full();
-      byDir(w.sea, dirOf(10, -140)).forEach((u) => { u.c = pick([WATER, "#4f9be0", "#66b1ee"]); u.s[1] = 0.22; u.dh = 0.4; });
-      return { f: field(g, w.sea, { water: SEA_DEEP }), r: 15, el: 0.3, swing: null, globe: true, fx: {
+      field(g, byDir(usaUnits(true), OHIO_DIR), { water: SEA_USA, as: 8 }).full();
+      field(g, byDir(w.na, USA_DIR), { water: SEA_NA, as: 9 }).full();
+      field(g, byDir(w.rest, NA_DIR), { water: SEA_WORLD, as: 10 }).full();
+      // (the sea under the older water works stays sea: a steamer needs something to float on)
+      const moored = SEA_USA.concat(SEA_NA, SEA_WORLD).map((q) => dirOf(q.at[0], q.at[1])), open = [], sea = [];
+      for (const u of w.sea) (moored.some((d) => d.dot(u.up) > 0.9955) ? open : sea).push(u);
+      open.forEach((u) => { u.c = WATER; u.s[1] = 0.04; });
+      field(g, open, { bare: true });
+      byDir(sea, dirOf(10, -140)).forEach((u) => { u.c = pick([WATER, "#4f9be0", "#66b1ee"]); u.s[1] = 0.22; u.dh = 0.4; });
+      return { f: field(g, sea, { water: SEA_DEEP }), r: 15, el: 0.3, swing: null, globe: true, fx: {
         sea() { // something surfaces, somewhere you can see it
           for (let i = 0; i < 14; i++) {
-            const u = any(w.sea), p = V3(u.p[0], u.p[1], u.p[2]).setLength(R + 0.5);
+            const u = any(sea), p = V3(u.p[0], u.p[1], u.p[2]).setLength(R + 0.5);
             if (_r.copy(p).normalize().dot(_up.copy(camera.position).normalize()) < 0.5) continue;
             spray(p, 10, "#d8efff", { up: 0.5, out: 0.08, g: 1.5, life: 0.85 });
             tapRing(p, _up.copy(p).normalize(), 0.1, 0xffffff);
@@ -1108,15 +1222,16 @@ gl_Position = projectionMatrix * mvPosition;
     function planet(g) {
       ball(g, R - 0.6, new THREE.MeshBasicMaterial({ color: 0xff7a1a })); // the core, glowing through the gaps
       const crust = [], towers = [];
+      const cleared = DRILLS.map((q) => dirOf(q.at[0], q.at[1])); // (no towers where the drills are)
       for (let j = 0; j < 22; j++) for (let i = 0; i < 48; i++) {
         crust.push(worldUnit(i, j, R - 0.45, 0.45, 0.86));
         const t = worldUnit(i, j, R, 1, 0.5);
         t.s[1] = 0.6 + rnd() * 1.8; t.k = rnd();
-        towers.push(t);
+        if (!cleared.some((d) => d.dot(t.up) > 0.9945)) towers.push(t);
       }
       field(g, crust, { convert: false, bare: true }).full();
       towers.sort((a, b) => a.k - b.k);
-      return { f: field(g, towers, { convert: false }), r: 17, el: 0.3, swing: null, globe: true, ball: 11.6, fx: {
+      return { f: field(g, towers, { convert: false, water: DRILLS }), r: 17, el: 0.3, swing: null, globe: true, ball: 11.6, fx: {
         hum() { const p = V3(0, 0, 0).copy(camera.position).setLength(11.6); ripple(p, 1.7); kick = 1; return p.setLength(12.6); },
         moon() { if (moonK < 0.9 || !clearView(moon.position)) return null; moonShy = 1; return moon.position; }, // the caption follows it
       } };
@@ -1155,8 +1270,8 @@ gl_Position = projectionMatrix * mvPosition;
   }
 
   // ---------- your laptop, and where its desk is in the world ----------
-  // The laptop (hero.js) sits on the desk where everything started, until the first expansion: then it
-  // jumps down to the floor (line.js) and is not drawn up here again.
+  // The laptop (hero.js) sits on the desk where everything started, and stays there: as the territories grow round
+  // it, it is carried along inside the bedroom, getting smaller with it.
   const SLOT = {}; // where each territory puts the one before it
   const slotOf = (stage) => (stage in SLOT ? SLOT[stage] : make(stage).slot || null);
   const hero = makeLaptop(THREE);
@@ -1292,15 +1407,16 @@ gl_Position = projectionMatrix * mvPosition;
     if (popped) wobV = Math.min(wobV, 0) - (8 + 5 * hot); // let go: it springs up past its resting height
     else wobV = Math.min(18, wobV + 8 + 4 * hot);         // no press to release (keyboard): squash, then rebound
     shove(1.2 + 7 * hot * hot);
-    hero.poke(); line.pet.poke();
+    hero.poke();
   }
 
   // ---------- feeding ----------
-  // Food is dragged from the pad on the line into the laptop's mouth (line.js does the carrying).
-  function gulp() { // it has swallowed something, and the whole place feels it
+  // Food is dragged from the bay on the line into a PC there (line.js does the carrying). The laptop stays in the
+  // bedroom, where it has always been, and feels it from there.
+  function gulp() { // it has taken something in, and the whole place feels it
     if (!cur) return;
-    const p = line.away() ? cam.T : heroAt(0.2); // from the laptop while it is on its desk; from the middle of the place once it is down on the floor
-    hero.gulp(0.5); line.pet.gulp(0.5);
+    const at = heroAt(0.2), p = clearView(at) ? at : cam.T; // from the laptop, wherever in the place the bedroom is (or from the middle of it, if that is round the back)
+    hero.gulp(0.5);
     upAt(p, tapN);
     hitP.copy(p);
     if (!cur.globe) hitP.y = 0;
@@ -1443,12 +1559,13 @@ gl_Position = projectionMatrix * mvPosition;
     sold: (d) => window.dispatchEvent(new CustomEvent("linesold", { detail: d })),        // something reached the internet (the page writes what it fetched into d.price)
     item: (art) => (typeof itemFor === "function" ? itemFor(art) : null),                 // what a copy of that thing has come out as
     buy: (at) => { const d = { x: at.x, y: at.y, ok: false }; window.dispatchEvent(new CustomEvent("feedbuy", { detail: d })); return d.ok; }, // food was picked up out of the bay: the page pays, and says whether it could
-    eat: () => window.dispatchEvent(new CustomEvent("feedeat")),                          // food went down its throat
-    hint: (why) => window.dispatchEvent(new CustomEvent("feedhint", { detail: { why } })), // food was poked, not dragged, or is not ready
+    eat: () => window.dispatchEvent(new CustomEvent("feedeat")),                          // food went into an empty PC
+    hint: (why) => window.dispatchEvent(new CustomEvent("feedhint", { detail: { why } })), // food was poked, not dragged, or is not ready, or has no PC to go into
     give: (id) => window.dispatchEvent(new CustomEvent("feedgive", { detail: { id } })),   // food was dropped on that printer, and has gone into it
     say: (why) => window.dispatchEvent(new CustomEvent("laptopsays", { detail: { why } })), // the laptop has something to say about its food
+    hold: (on) => document.documentElement.classList.toggle("carrying", on),              // food is in your hand: the page gets its sign out of the way
   });
-  const env = { cw: 1, ch: 1, rect: null, inset: null, lead: 0, stage: 0, zt: 1, pointer: null, mouth: { x: 0, y: 0 }, heroPx: 22, rack: rackOnScreen };
+  const env = { cw: 1, ch: 1, rect: null, inset: null, lead: 0, stage: 0, zt: 1, pointer: null, rack: rackOnScreen };
 
   // the charger cable: a ribbon that always faces the camera, from the laptop to the plug
   const CABLE_N = 22;
@@ -1524,7 +1641,11 @@ gl_Position = projectionMatrix * mvPosition;
   canvas.addEventListener("pointerup", (e) => {
     const tap = Math.hypot(e.clientX - downX, e.clientY - downY) < 6, detail = { x: e.clientX, y: e.clientY, pressed, art: (picked && picked.art) || "" };
     if (mode === "food") line.drop(e.clientX, e.clientY);
-    else if (held && mode === "line" && tap) window.dispatchEvent(new CustomEvent("aiprompt", { detail }));
+    else if (held && mode === "line" && tap) { // a click on the line: on the box the next PC is in, it buys that; on an empty PC it says what goes there; anywhere else it makes a copy
+      if (picked.what === "buy") window.dispatchEvent(new CustomEvent("slotbuy", { detail }));
+      else if (picked.what === "slot") window.dispatchEvent(new CustomEvent("feedhint", { detail: { why: "drag" } }));
+      else window.dispatchEvent(new CustomEvent("aiprompt", { detail }));
+    }
     else if (held && mode === "world" && !dragging) window.dispatchEvent(new CustomEvent(hitAt(e.clientX, e.clientY) ? "aiprompt" : "worldmiss", { detail }));
     letGo();
   });
@@ -1602,7 +1723,7 @@ gl_Position = projectionMatrix * mvPosition;
   const freezeAt = q.has("zt") ? parseFloat(q.get("zt")) : -1; // hold the zoom-out at this fraction
   const ZOOM_SECONDS = 4.5;
   const T1 = new THREE.Vector3(), D1 = new THREE.Vector3(), lifted = new THREE.Vector3();
-  let prevT = performance.now(), clock = 0;
+  let prevT = performance.now(), clock = 0, closeUp = null;
   function loop(now) {
     requestAnimationFrame(loop);
     if (!cur) return;
@@ -1643,9 +1764,15 @@ gl_Position = projectionMatrix * mvPosition;
     const lineH = line.h + 14; // the line stands along the bottom: the territory is framed in what is left above it
     const fw = Math.max(120, cw - inset.l - inset.r), fh = Math.max(120, ch - inset.t - inset.b - lineH);
     const fit = 2.55 * ch * Math.max(1 / fh, 1.45 / fw); // camera distance per unit of radius, to fit it in the free area
-    const d1 = cur.r * fit;
+    let d1 = cur.r * fit;
     T1.copy(cur.T);
     D1.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el));
+    const spot = closeUp && !tr ? cur.f.spots(closeUp.what)[closeUp.j] : null; // (dev: Scene3D.look)
+    if (spot) {
+      T1.copy(spot.p);
+      d1 = spot.r * closeUp.k * fit;
+      if (cur.globe) { _up.copy(spot.p).normalize(); _r.crossVectors(Y, _up).normalize(); D1.copy(_up).multiplyScalar(0.75).addScaledVector(_r, 0.35).addScaledVector(_r.cross(_up), 0.55).normalize(); }
+    }
 
     if (tr) { // pulling back out of the previous territory
       tr.t = freezeAt >= 0 ? freezeAt : Math.min(1, tr.t + dt / ZOOM_SECONDS);
@@ -1710,7 +1837,6 @@ gl_Position = projectionMatrix * mvPosition;
     placeHero(dt, cw, ch, fw, fh, jx, jy);
     env.cw = cw; env.ch = ch; env.inset = inset; env.stage = cur.stage; env.zt = tr ? tr.t : 1; env.pointer = pointer;
     line.step(dt, env);
-    hero.gape(line.seated() ? 0 : line.gape); // food is coming: open wide
     for (let i = pins.length - 1; i >= 0; i--) { // captions stay on the thing that said them
       const pn = pins[i];
       if (!pn.el.isConnected && clock - pn.t0 > 0.5) pins.splice(i, 1); else placePin(pn);
@@ -1749,7 +1875,7 @@ gl_Position = projectionMatrix * mvPosition;
     const perPx = perPxAt;
     const g = hero.group, rect = canvas.getBoundingClientRect();
     env.rect = rect;
-    g.visible = !line.away(); // once it has jumped down to the floor it is not up here any more
+    g.visible = dock.k > 0.004; // it stays on its desk in the bedroom, however small that gets
     g.position.set(dock.p.x * jx, dock.p.y * jy, dock.p.z * jx); // it jiggles with the desk it sits on
     g.quaternion.copy(dock.q);
     g.scale.set(dock.k * jx, dock.k * jy, dock.k * jx);
@@ -1766,13 +1892,9 @@ gl_Position = projectionMatrix * mvPosition;
     centrePx.w = fw; centrePx.h = fh;
     const over = overCanvas && !dragging ? line.pick(pointer.x, pointer.y) : null;
     const overFood = !!over && over.what === "food";
-    if (overFood !== lookedAt) { lookedAt = overFood; line.look(overFood); } // (the floor shows where its printer would stand)
+    if (overFood !== lookedAt) { lookedAt = overFood; line.look(overFood); document.documentElement.classList.toggle("peeking", overFood); } // (the floor shows where it could go, and the page says what it is)
     canvas.style.cursor = mode === "food" ? "grabbing" : overFood ? (line.canGrab() ? "grab" : "not-allowed")
       : over || (overCanvas && !dragging && hitAt(pointer.x, pointer.y)) ? "pointer" : "";
-    P.copy(heroAt(1.3)).project(camera); // its mouth, for food on the way in
-    env.mouth.x = (P.x * 0.5 + 0.5) * cw; env.mouth.y = (P.y * 0.5 + 0.5) * ch;
-    P.copy(heroAt(2.3)).project(camera); // ...and how big it is on screen, for when it jumps down to the floor
-    env.heroPx = Math.hypot((P.x * 0.5 + 0.5) * cw - env.mouth.x, (P.y * 0.5 + 0.5) * ch - env.mouth.y);
 
     // the charger cable, while the laptop is on its desk
     cable.visible = dock.k > 0.25 && g.visible;
@@ -1830,7 +1952,7 @@ gl_Position = projectionMatrix * mvPosition;
     },
     gulp,                              // something has just landed in it
     // the line (see line.js for what each of these does)
-    line: (list) => line.set(list),                                     // the printers it has, and everything each has been given
+    line: (list, spare, shop) => line.set(list, spare, shop),           // the printers it has and everything each has been given, the PCs standing empty, and the next one to buy
     flow: (level) => line.flow(level),                                  // how hard the GPUs are working: that much work goes to the printers
     offer: (art, state, label, teach, where) => line.offer(art, state, label, teach, where), // what is in the bay, and where it could go
     hints: (text) => line.hints(text),                                  // what the floor says while there is no belt on it
@@ -1838,17 +1960,21 @@ gl_Position = projectionMatrix * mvPosition;
     copy: (x, y, art, tok, gold, item) => line.copy(x, y, art, tok, gold, item), // a copy made by hand at (x, y) on the page; item: what it came out as
     print: (art, tok, gold, item) => line.print(art, tok, gold, item),  // that thing's printer prints one
     nudge: () => line.nudge(),                                          // the food in the bay hops: "over here"
-    mouth: () => line.mouth(),                                          // where on the page food goes in
-    pad: () => line.pad(),                                              // ...and where it is waiting
+    pad: () => line.pad(),                                              // where on the page the food is waiting, and its top
+    shop: () => line.shop(),                                            // ...and where the box the next PC is in is
+    noSlot: () => line.no(),                                            // that box shakes its head: not yet
     where: (id) => line.where(id),                                      // where that printer's monitor is on the page
-    say(el) {                          // pin a caption to the laptop (or to its close-up on the line)
+    say(el) {                          // pin a caption to the laptop, wherever in the place the bedroom is (or over the middle of the place, if that is round the back of the world)
       if (!cur) return;
-      const pn = line.seated() ? { el, at: line.petTop, t0: clock } : { el, p: heroAt(3.2), t0: clock };
+      const p = heroAt(3.2), pn = clearView(p) ? { el, p, t0: clock } : { el, at: () => ({ x: centrePx.x - canvas.getBoundingClientRect().left, y: inset.t + 70 }), t0: clock };
       pins.push(pn);
       placePin(pn);
     },
-    heroMood(m) { hero.setMood(m); line.pet.setMood(m); }, // what the laptop's face shows
+    heroMood(m) { hero.setMood(m); },  // what the laptop's face shows
     centre: () => centrePx,            // the middle of the territory on screen, and the size of the free area
+    // dev: go and look closely at the j-th plot of the power plant ("power") or the j-th water works ("water"), from k times
+    // its size away, with or without the racks; look() goes back
+    look(what, j = 0, k = 4, bare = false) { closeUp = what ? { what, j, k } : null; if (cur) cur.f.bare(bare); },
     theme,
   };
   theme();

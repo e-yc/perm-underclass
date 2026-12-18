@@ -55,10 +55,18 @@ function newState() {
     stage: 0, projects: {}, auto: { water: true, gpu: true, power: true },
     clicks: 0, t: 0, ended: false,
     bought: [], // things to feed it that have been paid for but not yet fed to it (their ids)
+    slots: 0, // how many PCs have been bought: the printers are the first of them, and the rest stand empty
     printers: [], // the printers, in the order they were opened: each a list of the things it has been given (their ids), the first being what opened it
   };
 }
 
+// The version of the n-th printer once it has been given that many things: 1, and then up by its own steps.
+function versionOf(n, things) {
+  const steps = VERSION_STEPS[n % VERSION_STEPS.length];
+  let v = 1;
+  for (let k = 0; k < things - 1; k++) v += steps[k % steps.length];
+  return String(Math.round(v * 10) / 10);
+}
 function recalc() {
   M = { compute: 1, rev: 1, prompt: 1, self: 0, rate: 0, waterUse: 1, gpuCost: 1, fed: 0, printers: [],
         autoWater: false, autoGpu: false, autoPower: false };
@@ -75,8 +83,9 @@ function recalc() {
     const items = ids.map((id) => PROJECTS.find((p) => p.id === id)).filter(Boolean);
     if (!items.length) continue;
     let worth = 1;
-    for (let i = 1; i < items.length; i++) worth += items[i].fx.worth || 0;
-    M.printers.push({ id: items[0].id, kind: items[0].kind, items, rate: items[0].fx.self, worth });
+    for (let i = 1; i < items.length; i++) worth += mixWorth(items[i]) / i; // (the i-th thing mixed in adds an i-th as much: the more there is in the mixture, the less each thing shows)
+    const n = M.printers.length;
+    M.printers.push({ id: items[0].id, kind: items[0].kind, items, rate: items[0].fx.self, worth, name: MODELS[n % MODELS.length], ver: versionOf(n, items.length) });
     M.fed += items.length; // Smartness: how many things it has eaten
     M.rate += items[0].fx.self;
     M.self += items[0].fx.self * worth;
@@ -209,13 +218,31 @@ const FEEDS = PROJECTS.filter((p) => p.feed);
 FEEDS.forEach((p, i) => { p.of = KINDS.find((k) => k.id === p.kind); p.req = i ? [FEEDS[i - 1].id] : []; });
 const fedList = () => FEEDS.filter((p) => G.projects[p.id]);                    // everything it has eaten, in the order it turned up
 const nextFeed = () => FEEDS.find((p) => !G.projects[p.id]) || null;            // what it wants next (may belong to a later territory)
-// The choice. A thing can always be given to a printer of its own kind, if there is one...
-const printersFor = (p) => M.printers.filter((q) => q.kind === p.kind);
-// ...and can have a printer of its own if the line has room, keeping a place for every kind that has no printer yet.
-const roomFor = (p) => !printersFor(p).length || G.printers.length + KINDS.filter((k) => !M.printers.some((q) => q.kind === k.id)).length < MAX_PRINTERS;
-// What each would add: to M.self, so multiply by perWorth() for dollars a game-second.
+// Everything it is fed goes into a PC, and PCs are bought: one at a time (there is never more than one standing
+// empty), the first for nothing, and each one after that for half the price of whatever is on offer at the time.
+const SLOT_SHARE = 0.5;
+const spareSlots = () => G.slots - G.printers.length; // PCs with nothing in them yet
+const slotCost = () => { const p = nextFeed(); return !G.slots ? 0 : p ? nice(SLOT_SHARE * Math.max(10, projectCost(p))) : Infinity; };
+const canBuySlot = () => G.slots < MAX_PRINTERS && spareSlots() < 1 && !!nextFeed() && G.money >= slotCost();
+function buySlot() {
+  if (!canBuySlot()) return false;
+  G.money -= slotCost();
+  G.slots++;
+  return true;
+}
+// The choice. A thing can be mixed into any printer there is, whatever that one was opened with...
+const mixWorth = () => MIX_WORTH;
+const printersFor = () => M.printers;
+// ...or have a printer of its own (be a new model), for which it needs an empty PC.
+const mayOpen = () => true;
+const roomFor = () => spareSlots() > 0;
+// What each would add: to M.self, so multiply by perWorth() for dollars a game-second. Mixed in, it is worth less the
+// more that printer has already been given.
 const gainNew = (p) => p.fx.self;
-const gainInto = (p, q) => q.rate * (p.fx.worth || 0);
+const gainInto = (p, q) => (q.rate * mixWorth(p)) / q.items.length;
+// What the next printer to be opened will be called, and what one will be called once it has been given one more thing.
+const nextModel = () => MODELS[M.printers.length % MODELS.length] + " " + versionOf(M.printers.length, 1);
+const nextVersion = (q) => q.name + " " + versionOf(M.printers.indexOf(q), q.items.length + 1);
 const perWorth = () => gpuBoost() * M.prompt * M.rev;
 const smartLabel = () => SMARTS[Math.min(SMARTS.length - 1, Math.round((M.fed * (SMARTS.length - 1)) / FEEDS.length))];
 const projectById = (id) => PROJECTS.find((p) => p.id === id);
@@ -227,15 +254,24 @@ function canBuyProject(p) {
   if (p.final && G.gpus < cap()) return false;
   return isBought(p) || G.money >= projectCost(p); // (something already paid for can always be fed to it)
 }
-// into: for a thing to feed it, the printer to give it to (the id of what opened that printer); none, or one that
-// will not do, and it gets a printer of its own if there is room, or else goes to the best printer of its kind.
+// into: for a thing to feed it, the printer to give it to (the id of what opened that printer). None: it goes into
+// an empty PC and becomes a printer of its own. "best": into an empty PC if it may have one, and if not, into the
+// best printer of its kind. False if there is nowhere for it to go.
 function buyProject(id, into) {
   const p = PROJECTS.find((x) => x.id === id);
   if (!p || !canBuyProject(p)) return false;
+  let to = null;
+  if (p.feed) {
+    const mine = printersFor(p);
+    to = mine.find((q) => q.id === into) || null;
+    if (!to && !roomFor(p)) {
+      if (into === "best") to = mine.slice().sort((a, b) => gainInto(p, b) - gainInto(p, a))[0] || null; // (wherever it would add most)
+      if (!to) return false; // it needs a PC
+    }
+  }
   if (isBought(p)) G.bought = G.bought.filter((x) => x !== id); else G.money -= projectCost(p);
   G.projects[id] = true;
   if (p.feed) {
-    const mine = printersFor(p), to = mine.find((q) => q.id === into) || (roomFor(p) && into !== "best" ? null : mine.slice().sort((a, b) => b.rate - a.rate)[0]);
     if (to) G.printers.find((ids) => ids[0] === to.id).push(id); else G.printers.push([id]);
   }
   if (p.final) G.ended = true;
@@ -312,6 +348,7 @@ function mendPrinters() {
     }
   }
   G.printers = G.printers.map((ids) => ids.filter((id) => FEEDS.some((p) => p.id === id) && G.projects[id])).filter((ids) => ids.length);
+  G.slots = Math.min(MAX_PRINTERS, Math.max(G.slots || 0, G.printers.length)); // (a save from before PCs were bought: every printer it has is in one)
 }
 
 let NOSAVE = false;
