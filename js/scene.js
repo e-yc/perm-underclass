@@ -21,6 +21,7 @@ import { relief, voxel } from "./terrain.js";
 import { globePlots } from "./globe-plots.js";
 import { INTAKES, makeIntakes } from "./intakes.js";
 import { makeLaptop } from "./hero.js";
+import { territoryHardware, projects, spectrum } from "./upgrade-visuals.js";
 import { makeLine } from "./line.js";
 import { POWER, WATER_WORKS } from "./kits.js";
 
@@ -132,6 +133,8 @@ gl_Position = projectionMatrix * mvPosition;
   const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
   const SPHERE = new THREE.SphereGeometry(1, 48, 28);
   const LED = wavy(new THREE.MeshBasicMaterial({ color: 0xffb347 })); // every server light in the scene
+  const rackLight = wavy(new THREE.MeshBasicMaterial());
+  let rainbow = false;
   const mats = {}, fixeds = {};
   const mat = (c) => mats[c] || (mats[c] = wavy(new THREE.MeshLambertMaterial({ color: c })));   // hops when a ripple passes
   const fixed = (c) => fixeds[c] || (fixeds[c] = new THREE.MeshLambertMaterial({ color: c }));   // ground, walls, water: stays put
@@ -396,7 +399,7 @@ gl_Position = projectionMatrix * mvPosition;
       }
     }
     const B = inst(g, BOX, wavy(new THREE.MeshLambertMaterial({ color: 0xffffff })), n);
-    const L = inst(g, BOX, LED, n, false);
+    const L = inst(g, BOX, rackLight, n, false);
     // The low footings follow the curvature and leave the unbuilt plots open.
     const baseMaterial = voxel ? mat : fixed;
     const bases = stage >= 8 ? inst(g, BOX, baseMaterial(stage === 11 ? "#12344a" : "#23262c"), n) : null;
@@ -415,8 +418,17 @@ gl_Position = projectionMatrix * mvPosition;
       B.setColorAt(i, _c.setRGB(k, k * 0.97, k * 0.88, THREE.SRGBColorSpace));
       const t = lightHeight(u);
       L.setMatrixAt(i, umat(u, u.s[0] * lightWidth, t, Math.max(t, u.s[2] * lightDepth), h, _m));
-      if (bases) L.setColorAt(i, _c.setScalar(1 - (voxel ? 0.30 : 0.57) * (1 - mix(i, stage))));
     });
+    // Keep the amber, red and dark status lights in charge during shortages.
+    // All nested plots share this switch, even on the final hemisphere.
+    L.userData.lights = (on) => {
+      for (let i = 0; i < n; i++) {
+        const brightness = bases ? 1 - (voxel ? 0.30 : 0.57) * (1 - mix(i, stage)) : 1;
+        L.setColorAt(i, _c.set(on ? spectrum[i % spectrum.length] : 0xffffff).multiplyScalar(brightness));
+      }
+      if (L.instanceColor) L.instanceColor.needsUpdate = true;
+    };
+    L.userData.lights(rainbow);
     if (bases) bases.count = 0;
     B.count = L.count = 0;
     const white = () => wavy(new THREE.MeshLambertMaterial({ color: 0xffffff }));
@@ -1245,6 +1257,7 @@ gl_Position = projectionMatrix * mvPosition;
     const g = new THREE.Group(), ctx = new THREE.Group();
     g.add(ctx);
     const S = BUILD[stage](g, ctx);
+    if (stage < 4) S.hardware = territoryHardware(g, stage, calm);
     S.g = g; S.ctx = ctx; S.stage = stage; S.child = null;
     S.T = S.T || new THREE.Vector3();
     SLOT[stage] = S.slot || null;
@@ -1582,11 +1595,12 @@ gl_Position = projectionMatrix * mvPosition;
   // ---------- the line ----------
   const line = makeLine(canvas, {
     sold: (d) => window.dispatchEvent(new CustomEvent("linesold", { detail: d })),        // something reached the internet (the page writes what it fetched into d.price)
-    item: (art) => (typeof itemFor === "function" ? itemFor(art) : null),                 // what a copy of that thing has come out as
+    item: (art) => printerItem(art),
+    focus: (id, mode, x, y) => focusPrinter(id, mode, x, y),
     buy: (at) => { const d = { x: at.x, y: at.y, ok: false }; window.dispatchEvent(new CustomEvent("feedbuy", { detail: d })); return d.ok; }, // food was picked up out of the bay: the page pays, and says whether it could
-    eat: () => window.dispatchEvent(new CustomEvent("feedeat")),                          // food went into an empty PC
+    eat: (art) => window.dispatchEvent(new CustomEvent("feedeat", { detail: { art } })),                          // food went into an empty PC
     hint: (why) => window.dispatchEvent(new CustomEvent("feedhint", { detail: { why } })), // food was poked, not dragged, or is not ready, or has no PC to go into
-    give: (id) => window.dispatchEvent(new CustomEvent("feedgive", { detail: { id } })),   // food was dropped on that printer, and has gone into it
+    give: (id, art) => window.dispatchEvent(new CustomEvent("feedgive", { detail: { id, art } })),   // food was dropped on that printer, and has gone into it
     say: (why) => window.dispatchEvent(new CustomEvent("laptopsays", { detail: { why } })), // the laptop has something to say about its food
     hold: (on) => document.documentElement.classList.toggle("carrying", on),              // food is in your hand: the page gets its sign out of the way
     slot: (at) => { const d = { x: at.x, y: at.y, ok: false }; window.dispatchEvent(new CustomEvent("slotbuy", { detail: d })); return d.ok; }, // food was dropped on the box the next PC is in: the page buys that PC, and says whether it could
@@ -1826,6 +1840,7 @@ gl_Position = projectionMatrix * mvPosition;
     spun += dt * (0.6 + 2.4 * utils.power) * (calm ? 0 : 1);
     cur.f.util(utils.power, shownLevel, spun, dt);
     if (cur.water) cur.water(shownLevel);
+    for (let s = cur; s; s = s.child) s.hardware?.(dt, clock);
 
     // server lights: amber when happy, flickering red when cooking, dead when unpowered
     surgeK += ((surging ? 1 : 0) - surgeK) * Math.min(1, dt * 6);
@@ -1833,6 +1848,13 @@ gl_Position = projectionMatrix * mvPosition;
     else if (mood === "hot") LED.color.setRGB(1, 0.08 + 0.12 * Math.random(), 0.02).multiplyScalar(0.55 + 0.45 * Math.abs(Math.sin(clock * 9)));
     else if (mood === "dim") LED.color.set(0x55514a);
     else LED.color.set(0xffb347).multiplyScalar(0.92 + 0.08 * Math.sin(clock * 3) + kick * 0.6);
+    const rgb = !!projects().rgb && !surging && mood !== "hot" && mood !== "dim";
+    if (rgb !== rainbow) {
+      rainbow = rgb;
+      cur.g.traverse(m => m.userData.lights?.(rgb));
+    }
+    if (rgb) rackLight.color.setScalar(1 + kick * .6);
+    else rackLight.color.copy(LED.color);
     kick = Math.max(0, kick - dt * 4);
 
     // where this territory wants the camera

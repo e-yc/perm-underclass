@@ -216,10 +216,28 @@ const Art = (() => {
     img = tinyX && tinyX.createImageData ? tinyX.createImageData(N, N) : null;
     return !!img;
   }
+  // These special prints have a matching pixel illustration and a sculpted
+  // belt model. Fall back to the original pair while the PNG decodes.
+  const editions = {};
+  for (const [key, recipe] of RECIPES) {
+    if (!recipe.edition || typeof Image === "undefined") continue;
+    const img = new Image();
+    img.src = "assets/editions/" + recipe.edition + ".png";
+    editions[recipe.edition] = { img, arts: key.split("+") };
+  }
   function draw(canvas, art, copy = 0, mix) {
     canvas.width = canvas.height = W;
     const out = canvas.getContext && canvas.getContext("2d");
     if (!out || !out.drawImage || !small()) return canvas; // nowhere to draw
+    const edition = editions[art];
+    if (edition) {
+      if (edition.img.naturalWidth) {
+        out.imageSmoothingEnabled = false;
+        out.drawImage(edition.img, 0, 0, W, W);
+        return canvas;
+      }
+      art = pair(...edition.arts);
+    }
     const others = copy && mix ? mix.filter((m) => m !== art && SPRITES[m]) : [];
     const g = gridOf(others.length ? pair(art, others[(Math.imul(copy | 0, 40503) >>> 0) % others.length]) : art);
     const it = copy ? wrongly(g, copy, others.length > 0) : { a: g.idx, rgb: g.rgb }, d = img.data;

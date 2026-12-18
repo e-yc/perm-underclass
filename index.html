@@ -14,6 +14,7 @@
 <link rel="preload" href="vendor/fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
 
@@ -27,6 +28,14 @@
         <span class="stat" id="statClick"><b id="perClick">$1</b>per click</span>
       </div>
       <div class="warn" id="effNote"></div>
+    </div>
+
+    <div id="broadcast" class="hidden">
+      <button type="button" id="tvOpen" aria-label="Watch Channel 8 news">
+        <span class="tv-picture"><canvas width="160" height="90" id="tvSmall"></canvas><span class="tv-live">LIVE</span><b class="tv-logo">8</b></span>
+        <span class="tv-caption"><b id="tvTopic"></b><span id="tvHeadline"></span></span>
+      </button>
+      <button type="button" id="tvMin" aria-label="Minimize TV" title="Minimize TV">−</button>
     </div>
 
     <button id="feed" class="key" type="button">
@@ -105,8 +114,10 @@
     </div>
 
     <div class="ticker" aria-label="News ticker">
-      <span class="tick-live">Live</span>
+      <button class="tick-live" id="openNews" title="Watch Channel 8">TV 8</button>
       <div class="tick-clip"><div class="tick-track" id="tickTrack"></div></div>
+      <button id="openModels" class="desk-key hidden" type="button">Models</button>
+      <button id="openMarkets" class="desk-key hidden" type="button"><svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 11l5-6 3 3 6-7m-5 0h5v5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Market</span></button>
       <button id="menuBtn" class="menu-btn" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
     </div>
 
@@ -128,10 +139,54 @@
   </aside>
 </main>
 
+<div id="modelSlip" class="model-slip" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<dialog class="studio" id="studio" aria-label="Channel 8, models and stock market">
+  <div class="studio-top">
+    <button type="button" data-page="news">TV 8</button>
+    <button type="button" data-page="models">Models</button>
+    <button type="button" data-page="market">Stock market</button>
+    <b id="deskCash"></b>
+    <button type="button" id="studioClose" aria-label="Close">×</button>
+  </div>
+  <section id="studio-news" class="desk-page">
+    <div class="air">
+      <div class="tv-picture"><canvas width="160" height="90" id="tvLarge"></canvas><span class="tv-live">LIVE</span><b class="tv-logo">8</b></div>
+      <div class="lower-third"><b id="anchorName"></b><strong id="airHeadline"></strong><span id="airScript"></span></div>
+    </div>
+    <aside class="wire"><h2>Newsroom</h2><div id="newsArchive"></div><button class="desk-action" id="nextReport">Next report →</button></aside>
+  </section>
+  <section id="studio-models" class="desk-page">
+    <div id="trainSource"></div>
+    <div id="trainRows"></div>
+    <div class="order-bar"><span id="trainNote"></span><button class="desk-action" id="trainBuy"></button></div>
+  </section>
+  <section id="studio-market" class="desk-page">
+    <div id="marketTop"></div>
+    <div class="exchange">
+      <div id="listings"></div>
+      <div id="security">
+        <div class="quote"><h2 id="company"></h2><strong id="price"></strong><span id="change"></span></div>
+        <div class="chart"><svg id="chart" viewBox="0 0 460 120" preserveAspectRatio="none" role="img" aria-label="Price history"></svg></div>
+        <div class="chart-time"><span id="timeWindow"></span><span id="nextQuote"></span></div>
+        <p id="catalyst"></p>
+        <div id="position"></div>
+        <div class="fractions" id="fractions">
+          <button data-size="0">1 share</button><button data-size="0.1">10%</button><button data-size="0.5">50%</button><button data-size="1">Max</button>
+        </div>
+        <div class="trades"><button id="buyStock" class="desk-action"></button><button id="sellStock" class="desk-action"></button></div>
+        <div id="tradeInfo" role="status"></div>
+      </div>
+    </div>
+    <div id="marketLock" class="order-bar"><span id="lockNote"></span><button class="desk-action" id="unlock"></button></div>
+  </section>
+</dialog>
+
 <div class="menu hidden" id="menu">
   <div class="menu-brand">Intelligence Clicker<small>perm-underclass.com</small></div>
   <div id="speedNote"></div>
   <label class="menu-auto"><input type="checkbox" id="sound"><span>Sound</span></label>
+  <label class="menu-auto"><input type="checkbox" id="autoTrain"><span>Auto-train <small>After your first drop, spend cash on sources and place them permanently for the biggest income gain. Buys a PC only if it pays more.</small></span></label>
   <label class="menu-auto"><input type="checkbox" id="autoPlay"><span>Auto play <small>Unlimited money, and every upgrade buys itself.</small></span></label>
   <div id="saveNote"></div>
   <button id="reset" class="link" type="button">Wipe the save and start over</button>
@@ -176,7 +231,10 @@
 <script src="js/data.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/art.js"></script>
+<script src="js/exchange.js"></script>
 <script src="js/game.js"></script>
+<script src="js/reporters.js"></script>
+<script src="js/studio.js"></script>
 <script src="js/ui.js"></script>
 <script type="module" src="js/scene.js"></script>
 <script src="js/hybrids.js" async></script>

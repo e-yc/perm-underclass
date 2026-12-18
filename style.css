@@ -58,7 +58,8 @@ main > .col, #colMain > *, #side > * { margin-left: 14px; margin-right: 14px; }
 .ticker { order: 1; margin-top: -14px; }
 .score { order: 2; }
 #feed { order: 3; }
-.expand { order: 4; } /* (where next comes before what else there is to buy) */
+.expand { order: 3; } /* (where next comes before what else there is to buy, and before the TV) */
+html[data-layout="classic"] #broadcast { order: 4; }
 .ups { order: 5; }
 #infra { order: 6; }
 .feedcard { order: 7; }
@@ -518,3 +519,42 @@ html[data-layout="stage"] .ticker { position: absolute; left: 0; right: 0; botto
   * { animation: none !important; transition: none !important; }
   html.globe .viewport:has(.takeover:not(.hidden)) .vp-top { visibility: hidden; }
 }
+
+/* The printer's label opens into a receipt. The star and yellow tags mark
+   matches, while every green figure is the total gain including its bonus. */
+.droptag.match { background: #ffcb54; color: var(--ink); }
+.model-slip { display: none; pointer-events: none; position: fixed; z-index: 16; transform: translate(-50%, -100%);
+  width: min(228px, 95vw); background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
+  box-shadow: 0 4px 0 #15171a40; border-radius: 9px; text-align: center; padding: 0 9px 9px; }
+.model-slip.active { display: block; }
+.model-slip::after { content: ""; position: absolute; left: clamp(12px, calc(50% - 6px + var(--tip)), 204px); bottom: -8px;
+  width: 12px; height: 12px; transform: rotate(45deg); background: var(--paper); border: solid var(--ink); border-width: 0 2px 2px 0; }
+.model-slip header { margin: -1px -10px 0; border-radius: 7px 7px 0 0; background: var(--ink); color: var(--chalk);
+  display: flex; align-items: center; justify-content: space-between; padding: 5px 10px 6px; font: 700 18px/1 var(--display); }
+.model-slip header b { color: var(--cash); }
+.model-slip div { display: flex; align-items: center; justify-content: center; gap: 8px; height: 59px; }
+.model-slip canvas { min-width: 0; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 2px 0 #15171a27); }
+.model-slip i { font: 800 16px/1 var(--display); color: var(--ink-2); }
+.model-slip strong { display: block; font: 800 20px/1.1 var(--display); }
+.model-slip.match strong::before { content: '★ '; color: #cb7b00; font: bold 16px/1 sans-serif; }
+.model-slip small { display: block; font-weight: 600; color: var(--ink-2); font-size: 12px; margin-top: 3px; }
+.model-slip.match:not(.read) small { color: var(--cash-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .model-slip.trained { animation: file-away 2.7s both; }
+  .model-slip.trained div > :first-child:not(:last-child) { animation: merge-left 0.68s cubic-bezier(.65,.01,.36,1) forwards; }
+  .model-slip.trained div > :nth-child(3) { animation: merge-right 0.68s cubic-bezier(.65,.01,.36,1) forwards; }
+  .model-slip.trained div > i { animation: join-ink 0.25s both; }
+  .model-slip.trained div > canvas:last-child:not(:first-child) { animation: fresh-print 0.75s .35s both; }
+  .model-slip.trained header b { animation: pay-rise 0.6s .55s both; }
+}
+@keyframes merge-left { 0% { transform: translateX(0); } 65% { transform: translateX(64px) rotate(14deg); } 100% { transform: translateX(64px) scale(0); opacity: 0; } }
+@keyframes merge-right { 0% { transform: translateX(42px); } 65% { transform: translateX(-4px) rotate(-14deg); } 100% { transform: translateX(-4px) scale(0); opacity: 0; } }
+@keyframes join-ink { to { opacity: 0; } }
+@keyframes fresh-print {
+  0% { transform: translateX(-60px) scale(0); }
+  48% { transform: translateX(-60px) scale(1.34) rotate(-6deg); filter: drop-shadow(0 0 7px #ffb324); }
+  100% { transform: translateX(-60px); }
+}
+@keyframes file-away { 0%, 86% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -108%); } }
+@keyframes pay-rise { 0%, 100% { transform: none; } 38% { transform: scale(1.23); color: #ffcb54; } }
+.menu-btn.training::before { content: "Auto-train · "; color: var(--cash); }

@@ -9,7 +9,7 @@
 //   Run out of room for GPUs and you take over somewhere bigger.
 // Things turn up one at a time, and every thing has a KIND (pictures, writing, sound...). So there is a choice, each
 // time: feed it to the laptop, and it gets a NEW printer of its own; or GIVE it to a printer you already have of
-// the same kind, which keeps everything it has been given and prints a mixture of it all, worth more a copy.
+// any kind, which keeps its sources and prints more valuable mixtures. Related sources earn a bonus.
 // MONEY is the only currency, and all of it is copies sold: copies a second, times what a copy sells for.
 //     - Printers, one for each kind of thing it has eaten, make copies on their own.
 //     - GPUs make them print more: every GPU's worth of work speeds every printer up. GPUs earn nothing by themselves.
@@ -55,8 +55,9 @@ function newState() {
   return {
     v: 3, money: 0, earned: 0, gpus: 0, power: STAGES[0].cap, // (the laptop's charger is enough for everything that fits in it)
     water: STAGES[0].cap * WATER_PER_GPU * TANK_SECONDS,
-    stage: 0, projects: { cookbook: true }, auto: { water: true, gpu: true, power: true }, // (it starts with the first thing already in it)
+    stage: 0, projects: { cookbook: true }, auto: { water: true, gpu: true, power: true, train: false }, // (it starts with the first thing already in it)
     clicks: 0, t: 0, ended: false,
+    market: null, // prices, positions and trading results (populated as the market starts)
     bought: [], // things to feed it that have been paid for but not yet fed to it (their ids)
     slots: 0, // how many PCs have been bought: the printers are the first of them, and the rest stand empty
     printers: [["cookbook"]], // the printers, in the order they were opened: each a list of the things it has been given (their ids), the first being what opened it. Until a PC is bought the first of them is the laptop itself, which only makes copies when it is clicked
@@ -89,10 +90,17 @@ function recalc() {
     if (!items.length) continue;
     M.fed += items.length; // Smartness: how many things it has eaten
     if (!live) continue;
+    // Replay each placement against its original predecessors. A later source
+    // cannot take away (or retroactively improve) an earlier match.
+    const rate = items[0].fx.self, blends = [];
     let worth = 1;
-    for (let i = 1; i < items.length; i++) worth += mixWorth(items[i]) / i; // (the i-th thing mixed in adds an i-th as much: the more there is in the mixture, the less each thing shows)
+    for (let i = 1; i < items.length; i++) {
+      const blend = blendQuote(items[i], items.slice(0, i));
+      worth += blend.gain / rate;
+      if (blend.bonus) blends.push(blend);
+    }
     const n = M.printers.length;
-    M.printers.push({ id: items[0].id, kind: items[0].kind, items, rate: items[0].fx.self, worth, name: MODELS[n % MODELS.length], ver: versionOf(n, items.length) });
+    M.printers.push({ id: items[0].id, kind: items[0].kind, items, rate, worth, blends, name: MODELS[n % MODELS.length], ver: versionOf(n, items.length) });
     M.rate += items[0].fx.self;
     M.self += items[0].fx.self * worth;
   }
@@ -140,7 +148,7 @@ function earn(x) {
 // stays worthwhile at test speed.
 let BOOST = 1; // 100x while a surge is on (your own clicks only)
 const clickValue = () => promptValue() * M.hand * SPEED * BOOST;
-const clickCopies = () => clickValue() / (M.rev * BOOST);         // how many copies one click makes (a surge changes their price, not how many)
+const clickCopies = () => clickValue() / (copyPrice() * BOOST);
 // One copy, as it comes out: its quality out of five, and whatever extra it has (see QUALITY and MODS). `x` is what
 // all that does to its price, scaled so that the average copy is worth exactly what it was before any of this.
 const ITEM_MEAN = (() => {
@@ -150,20 +158,20 @@ const ITEM_MEAN = (() => {
   for (let i = 0; i < MODS.length; i++) for (let j = i + 1; j < MODS.length; j++) { two += MODS[i].x * MODS[j].x; pairs++; }
   return q * (MOD_ODDS[0] + MOD_ODDS[1] * one + MOD_ODDS[2] * (two / pairs));
 })();
-function rollItem(name) {
+function rollItem(name, sample = false) {
   let r = Math.random() * QUALITY.reduce((a, s) => a + s.w, 0), stars = 0;
   while (stars < QUALITY.length - 1 && (r -= QUALITY[stars].w) >= 0) stars++;
-  const r2 = Math.random(), n = r2 < MOD_ODDS[0] ? 0 : r2 < MOD_ODDS[0] + MOD_ODDS[1] ? 1 : 2;
+  const r2 = Math.random(), n = sample || r2 < MOD_ODDS[0] ? 0 : r2 < MOD_ODDS[0] + MOD_ODDS[1] ? 1 : 2;
   const left = MODS.slice(), mods = [];
   for (let i = 0; i < n; i++) mods.push(left.splice(Math.floor(Math.random() * left.length), 1)[0]);
   return { name, stars: stars + 1, mods: mods.map((m) => m.id), x: mods.reduce((a, m) => a * m.x, QUALITY[stars].x) / ITEM_MEAN };
 }
 
 // Makes the copy and says what it fetches. (The page pays it, there and then: see promptAt.)
-function handCopy() {
+function handCopy(printer) {
   if (!M.fed) return 0; // it has eaten nothing, so there is nothing to copy
   G.clicks++;
-  return clickValue();
+  return clickValue() * (printer ? printer.worth / avgWorth() : 1);
 }
 function click() { // made and sold on the spot
   const v = handCopy();
@@ -240,7 +248,20 @@ function buySlot() {
   return true;
 }
 // The choice. A thing can be mixed into any printer there is, whatever that one was opened with...
-const mixWorth = () => MIX_WORTH;
+// A match pays a share of the incoming source's standalone income. Only
+// the best partner scores, even if an entire PC is full of related things.
+function blendQuote(p, items) {
+  const art = p.feed.art;
+  let partner, recipe;
+  for (const it of items) {
+    const key = [art, it.feed.art].sort().join("+");
+    if (RECIPES.has(key)) { partner = it; recipe = RECIPES.get(key); break; }
+    if (!partner && p.kind === it.kind) partner = it;
+  }
+  const bonus = p.fx.self * (recipe ? 0.6 : partner ? 0.3 : 0);
+  const base = items[0].fx.self * MIX_WORTH / items.length;
+  return { gain: base + bonus, bonus, recipe, source: p, partner: partner || items[0] };
+}
 const printersFor = () => M.printers;
 // ...or have a printer of its own (be a new model), for which it needs an empty PC.
 const mayOpen = () => true;
@@ -248,7 +269,17 @@ const roomFor = () => spareSlots() > 0;
 // What each would add: to M.self, so multiply by perWorth() for dollars a game-second. Mixed in, it is worth less the
 // more that printer has already been given.
 const gainNew = (p) => p.fx.self;
-const gainInto = (p, q) => (q.rate * mixWorth(p)) / q.items.length;
+const gainInto = (p, q) => blendQuote(p, q.items).gain;
+// Prefer an existing PC on a tie. Buying hardware is a separate decision
+// made by the caller and only allowed when the source is affordable too.
+function bestTarget(p, canOpen = roomFor(p)) {
+  let best = null, gain = canOpen ? gainNew(p) : -Infinity;
+  for (const q of printersFor(p)) {
+    const v = gainInto(p, q);
+    if (v > gain || (!best && v === gain)) { best = q; gain = v; }
+  }
+  return best;
+}
 // What the next printer to be opened will be called, and what one will be called once it has been given one more thing.
 const nextModel = () => MODELS[M.printers.length % MODELS.length] + " " + versionOf(M.printers.length, 1);
 const nextVersion = (q) => q.name + " " + versionOf(M.printers.indexOf(q), q.items.length + 1);
@@ -264,19 +295,14 @@ function canBuyProject(p) {
   return isBought(p) || G.money >= projectCost(p); // (something already paid for can always be fed to it)
 }
 // into: for a thing to feed it, the printer to give it to (the id of what opened that printer). None: it goes into
-// an empty PC and becomes a printer of its own. "best": into an empty PC if it may have one, and if not, into the
-// best printer of its kind. False if there is nowhere for it to go.
+// an empty PC and becomes a printer of its own. "best" maximizes the gain among owned PCs.
 function buyProject(id, into) {
   const p = PROJECTS.find((x) => x.id === id);
   if (!p || !canBuyProject(p)) return false;
   let to = null;
   if (p.feed) {
-    const mine = printersFor(p);
-    to = mine.find((q) => q.id === into) || null;
-    if (!to && !roomFor(p)) {
-      if (into === "best") to = mine.slice().sort((a, b) => gainInto(p, b) - gainInto(p, a))[0] || null; // (wherever it would add most)
-      if (!to) return false; // it needs a PC
-    }
+    to = into === "best" ? bestTarget(p) : printersFor(p).find((q) => q.id === into);
+    if (!to && (!roomFor(p) || (into && into !== "best"))) return false;
   }
   if (isBought(p)) G.bought = G.bought.filter((x) => x !== id); else G.money -= projectCost(p);
   G.projects[id] = true;
@@ -323,9 +349,12 @@ function tick(dt) {
     }
     work = g * M.compute * pe * (wet + (1 - wet) * DRY_PENALTY);
   }
-  earn(M.self * (1 + GPU_PCT * work) * M.prompt * M.rev * dt);
+  const income = M.self * (1 + GPU_PCT * work) * M.prompt * M.rev * dt;
+  earn(income);
   G.t += dt;
+  Exchange.advance(dt);
   runAutos();
+  return income;
 }
 
 // What is the AI's biggest problem right now?

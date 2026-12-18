@@ -49,7 +49,14 @@ const Sfx = (() => {
     set(v) { on = !!v; try { localStorage.setItem(SAVE_KEY + "-sound", on ? "1" : "0"); } catch (e) {} },
     click(hot) { const f = 430 + 250 * hot + Math.random() * 24; note("triangle", f * 1.6, f, 0.075, 0.075); },
     buy() { note("square", 523, 523, 0.07, 0.03); note("square", 784, 784, 0.12, 0.03, 0.07); },
-    feed() { note("sine", 360, 110, 0.24, 0.1); },
+    feed(match) {
+      note("sine", 360, 110, 0.24, 0.1);
+      if (match) {
+        note("triangle", 523, 523, 0.14, 0.055, 0.35);
+        note("triangle", 784, 784, 0.17, 0.055, 0.45);
+        note("triangle", 1046, 1046, 0.26, 0.05, 0.55);
+      }
+    },
     no() { note("sawtooth", 160, 115, 0.13, 0.028); },
     ready() { const now = Date.now(); if (now - rang < 1500) return; rang = now; note("sine", 880, 880, 0.1, 0.035); note("sine", 1318, 1318, 0.16, 0.035, 0.09); },
     big() { note("sine", 120, 52, 0.7, 0.14); [392, 523, 659, 784].forEach((f, k) => note("triangle", f, f, 0.2, 0.05, 0.12 + k * 0.09)); },
@@ -70,7 +77,7 @@ function shows() {
     bay: G.slots > 0,                                                                 // the pedestal, with the next thing to feed it
     gpu: got("gpu", G.gpus > 0 || G.stage > 0 || (G.slots > 0 && (M.fed >= 2 || G.money >= 40))), // the key that buys GPUs
     map: got("map", G.gpus >= 2 || G.stage > 0),                                      // the next place, and how much of the planet is done
-    news: got("news", G.gpus > 0 || G.stage > 0),
+    news: got("news", G.slots > 0 || G.gpus > 0 || G.stage > 0),
     power: got("rowPower", G.stage > 0 || G.power < G.gpus),                          // (the laptop's charger is enough: power starts to matter in the bedroom)
     water: got("rowWater", G.stage > 0 || (G.gpus > 0 && G.water < tankCap() * 0.5)),
   };
@@ -85,22 +92,35 @@ const handLooks = () => PROJECTS.filter((p) => p.look && G.projects[p.id]).map((
 }
 
 // ---------- news ticker ----------
-let tickStage = -1;
+let tickStage = -1, tickQuotes;
+function updateQuotes() {
+  const m = Exchange.init(), companies = Exchange.companies.filter(Exchange.listed);
+  tickQuotes = m.next;
+  for (const b of $("tickTrack").querySelectorAll(".mkt")) {
+    const id = companies[Number(b.dataset.i) % companies.length].id, s = m.stocks[id], change = Exchange.change(s);
+    b.textContent = id + " $" + Exchange.current(s).toFixed(2) + (change < 0 ? " ▼ " : " ▲ ") + Math.abs(change).toFixed(1) + "%";
+    b.classList.toggle("loss", change < 0);
+  }
+}
 function renderTicker() {
-  if (tickStage === G.stage) return;
+  if (tickStage === G.stage) {
+    if (G.market && tickQuotes !== G.market.next) updateQuotes();
+    return;
+  }
   tickStage = G.stage;
   const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
   const lines = [STAGES[G.stage].news].concat(shuffle(NEWS[G.stage]), G.stage > 0 ? shuffle(NEWS[G.stage - 1]).slice(0, 2) : []).filter(Boolean);
-  const mk = shuffle(MARKETS);
+
   const track = $("tickTrack");
   track.innerHTML = "";
   for (let rep = 0; rep < 2; rep++) { // two copies, so the loop is seamless
     lines.forEach((line, i) => {
       if (i === 0) { const b = document.createElement("span"); b.className = "brk"; b.textContent = "Breaking"; track.appendChild(b); }
       const s = document.createElement("span"); s.textContent = line; track.appendChild(s);
-      const m = document.createElement("span"); m.className = "mkt"; m.textContent = mk[i % mk.length]; track.appendChild(m);
+      const m = document.createElement("span"); m.className = "mkt"; m.dataset.i = i; track.appendChild(m);
     });
   }
+  updateQuotes();
   track.style.animation = "none"; void track.offsetWidth; track.style.animation = "";
   track.style.animationDuration = Math.max(20, (track.scrollWidth || 4000) / 2 / 75) + "s";
 }
@@ -113,6 +133,7 @@ let surge = null, nextSurge = Date.now() + surgeGap() * 0.6, introOpen = false;
 function startSurge() {
   const def = SURGES[Math.floor(Math.random() * SURGES.length)];
   surge = { end: Date.now() + SURGE_MS, def };
+  Studio.announce("alert", def.name, def.lore + " Clicks pay ×" + SURGE_MULT + " for nine seconds.");
   BOOST = SURGE_MULT;
   set("surgeName", def.name);
   set("surgeLore", def.lore);
@@ -187,6 +208,8 @@ function fxText(p) {
   if (f.waterUse) out.push("GPUs drink " + Math.round((1 - f.waterUse) * 100) + "% less water");
   if (f.gpuCost) out.push("GPUs cost " + Math.round((1 - f.gpuCost) * 100) + "% less");
   if (f.auto) out.push({ water: "Refills the water for you", gpu: "Buys GPUs for you", power: "Buys power for you" }[f.auto]);
+  if (p.id === "startup") return "Trade stocks · Price ×1.6";
+  if (p.id === "ipo") return "List FEED shares · Copy price ×1.6";
   if (p.final) out.push("The point of all this");
   return out.join(". ");
 }
@@ -266,6 +289,23 @@ function buyUpgrade(p, b, e) {
   spend(r.left + 22, r.top + r.height / 2, 3);
   stillAt = e && e.clientX != null ? { x: e.clientX, y: e.clientY } : null;
   boughtNote(p, r);
+  if (p.id === "ipo") Exchange.init();
+  if (!p.final) {
+    const news = p.id === "startup" ? "Stock market opens" : p.id === "ipo" ? "FEED shares go public" : p.name;
+    Studio.announce(["startup","ipo"].includes(p.id) ? "markets" : "tech", news, fxText(p) + ". " + p.desc);
+    if (!CALM && !Studio.active()) {
+      const chip = document.createElement("div");
+      chip.className = "upgrade-chip";
+      chip.textContent = p.lane === "hand" ? "☝" : (LANES.find(l => l.id === p.lane)?.glyph || "↑");
+      document.body.append(chip);
+      const point = centreAt(), end = p.fx.rev ? { x: innerWidth - 140, y: innerHeight - 235 } : point;
+      const x = r.left + 22, y = r.top + r.height / 2;
+      if (end && chip.animate) {
+        const anim = chip.animate([{transform: "translate("+x+"px,"+y+"px)"}, {transform: "translate("+((x + end.x) / 2)+"px,"+(Math.min(y,end.y) - 50)+"px) scale(1.35)"}, {transform: "translate("+end.x+"px,"+end.y+"px) scale(.55)", opacity: 0}], {duration: 610, easing: "ease-in-out"});
+        anim.onfinish = () => chip.remove();
+      } else chip.remove();
+    }
+  }
   if (p.final) ending();
 }
 let projKey = null, projBtns = {}, projCan = {};
@@ -338,7 +378,7 @@ function update() {
 
   // the money, and what it comes in at: by itself, and for each click
   set("money", "$" + fmt(G.money));
-  set("perSec", "$" + fmt(moneyRate() * SPEED));
+  set("perSec", "$" + fmt((moneyRate() + Exchange.totals().income) * SPEED));
   set("perClick", "$" + fmt(clickValue()));
   show("statSec", G.slots > 0); // (nothing comes in by itself until there is a PC)
   const eff = efficiency();
@@ -441,6 +481,7 @@ function update() {
     ex.setAttribute("aria-disabled", "true");
   }
 
+  if (L !== "classic" && $("viewport").classList.contains("no3d")) applyLayout();
   renderProjects(on);
   applyInsets(on);
   renderCue();
@@ -449,7 +490,8 @@ function update() {
   root.classList.toggle("novice", G.stage < 2); // the hardware explanations fade out once learned
 
   surgeTick();
-  renderTicker();
+  if (on.news) renderTicker();
+  Studio.update(on);
   document.title = (d === "idle" || !on.gpu ? "" : BANNERS[d] + " · ") + "Intelligence Clicker";
 }
 
@@ -484,7 +526,15 @@ let missHint = 0, misses = 0;
 // and "here" would mean nothing. edge: on the one-column page it is only said from the edge, while the thing is off the
 // page (the next place calls loudly enough itself when it is in sight, and there the hand's words would cover the money).
 const CUES = [
-  { id: "place", when: () => holding() && !seen("placed"), at: (S) => S.target(), say: () => "Drop it on a PC" },
+  { id: "place", when: () => holding() && !seen("placed"), at: (S) => {
+      const p = nextFeed(), q = p && bestTarget(p, roomFor(p) || canBuySlot());
+      if (!q) return S.target();
+      const pos = S.where(q.id);
+      return pos && { x: pos.x, y: pos.y - 103 };
+    }, say: () => {
+      const p = nextFeed(), q = p && bestTarget(p, roomFor(p) || canBuySlot());
+      return q && blendQuote(p, q.items).bonus ? "Drop on " + q.name + " for a match bonus" : "Drop on a PC to train it";
+    } },
   { id: "miss", always: true, when: () => Date.now() < missHint, at: clickSpot, say: () => "Click " + CLICK_NAMES[G.stage] },
   { id: "expand", always: true, edge: true, when: () => G.stage < LAST && shows().map && canExpand(), at: () => beside($("expand"), $("exGo")),
     say: () => "You can move to " + STAGES[G.stage + 1].name + ". Click here.", far: () => "You can move to " + STAGES[G.stage + 1].name },
@@ -494,7 +544,7 @@ const CUES = [
   { id: "pc", when: () => !G.slots && shows().floor && G.money >= slotCost(), at: (S) => { const at = S.shop(); return { x: at.x, y: at.top }; }, say: () => "Buy a PC. It makes copies by itself." },
   { id: "auto", info: 6000, when: () => G.slots > 0 && !seen("auto") && M.printers.length > 0, at: (S) => S.where(M.printers[0].id), say: () => "It makes copies by itself now" },
   { id: "item", when: () => { const f = nextFeed(); return G.slots > 0 && !seen("placed") && !peeking() && !!f && f.stage <= G.stage && canBuyProject(f); },
-    at: (S) => { const at = S.pad(); return at.top > 0 ? { x: at.x, y: at.tip + 4 } : null; }, say: () => "Something new to feed it. Pick it up." },
+    at: (S) => { const at = S.pad(); return at.top > 0 ? { x: at.x, y: at.tip + 4 } : null; }, say: () => nextFeed()?.id === "talk" ? "Drag Homework to Magna for a bonus" : "Drag the source to a PC" },
   { id: "gpu", when: () => seen("placed") && !G.gpus && !G.stage && G.money >= bulkCost(gpuBase(), 0, 1), at: () => onKey($("gpuA")), say: () => "Buy a GPU. Every PC prints faster." },
   { id: "next", info: 8000, when: () => !seen("next") && G.stage < LAST && shows().map && !canExpand(), at: () => beside($("expand")),
     say: () => "Save up for this to move somewhere bigger", far: () => "Save up to move somewhere bigger" },
@@ -531,7 +581,7 @@ function cueFit(el, words, text, wide, far) {
 function renderCue() {
   const S = window.Scene3D, el = $("coach");
   let cue = null, at = null;
-  if (S && !introOpen && !endingOpen) {
+  if (S && !Studio.active() && !introOpen && !endingOpen && !$("modelSlip").classList.contains("active") && (!holding() || !seen("placed"))) {
     for (const q of CUES) {
       if ((G.seen.all && !q.always) || !q.when()) continue;
       at = q.at(S);
@@ -549,7 +599,11 @@ function renderCue() {
   // Off the page, further down (or back up): the hand has nothing to point at, so the words wait at that edge with an
   // arrow that way, and pressing them goes there. (A page that does not scroll has no such place.)
   let far = !scrolls ? "" : at.y > innerHeight - 8 ? "down" : at.y < 4 ? "up" : "", low = false, flip = false, z = null, y = at.y;
-  if (cue.edge && scrolls && !far) { el.classList.add("hidden"); cueId = ""; cueEl = null; return; }
+  if (cue.edge && scrolls) { // (in sight: a fair part of it, not a sliver at the edge of the page; then it says nothing)
+    const r = at.el ? at.el.getBoundingClientRect() : null, inSight = r ? r.top < innerHeight - 96 && r.bottom > 96 : !far;
+    if (inSight) { el.classList.add("hidden"); cueId = ""; cueEl = null; return; }
+    if (!far) far = r && r.bottom <= 96 ? "up" : "down";
+  }
   if (!far && left) {
     z = cueFit(el, words, cue.say(), false, false);
     y = Math.max(z.h / 2 + 8, y);
@@ -670,10 +724,23 @@ function ship(v) {
 }
 // What a copy of this thing has come out as: one of its wrong names, a quality out of five, and now and then
 // something extra (see rollItem). The scene asks for one of these each time a printer makes a copy on its own.
-function itemFor(art) {
+const trainedOn = (art) => M.printers.find((q) => q.items.some((it) => it.feed.art === art));
+const blendName = (b) => b.recipe ? b.recipe.name : b.bonus ? KINDS.find((k) => k.id === b.source.kind).name + " match" : "Mixed model";
+const blendArt = (b) => b.recipe?.edition || Art.amalgam([b.partner.feed.art, b.source.feed.art]);
+function itemFor(art, blend, sample = false) {
+  if (blend) return { ...rollItem(blendName(blend), sample), print: blendArt(blend) };
   const p = FEEDS.find((q) => q.feed.art === art) || someFed();
   const names = p ? p.feed.titles : [""];
   return rollItem(names[Math.floor(Math.random() * names.length)]);
+}
+// A matched print always names and depicts the same pair. Keep regular
+// misprints in rotation, even for models with a special edition.
+function printerItem(art) {
+  const q = trainedOn(art), blends = q?.blends;
+  const blend = blends?.length && Math.random() < 0.48 ? blends[Math.floor(Math.random() * blends.length)] : null;
+  const item = itemFor(art, blend);
+  item.unitPrice = M.rev * (q?.worth || 1) * item.x;
+  return item;
 }
 let heat = 0, heatAt = 0; // 0..1: how fast you have been clicking. Everything gets a little bigger with it.
 let wordsAt = 0;          // when words last appeared, so fast clicking does not bury the place in captions
@@ -689,8 +756,9 @@ function promptAt(cx, cy, pressed, art) {
   heat = Math.min(1, heat * Math.exp(-(now - heatAt) / 800) + 0.13);
   heatAt = now;
   // this copy: which thing it is a copy of, and what it came out as
-  const thing = (art && FEEDS.find((p) => p.feed.art === art && G.projects[p.id])) || someFed(), item = itemFor(thing.feed.art);
-  const v = handCopy();
+  const thing = (art && FEEDS.find((p) => p.feed.art === art && G.projects[p.id])) || someFed();
+  const printer = art && trainedOn(art), item = printer ? printerItem(art) : itemFor(thing.feed.art);
+  const v = handCopy(printer);
   earn(v);
   // every fourth click comes with words: the place reacting, or what this particular copy is called
   let said = "";
@@ -702,7 +770,7 @@ function promptAt(cx, cy, pressed, art) {
   numberAt(cx, cy, "+$" + fmt(v), said, surge ? "gold" : "");
   coins(cx, cy, surge ? 3 : 1, !!surge);
   if (S) {
-    const tok = ship(v * item.x); // (what the internet will say this one went for: no two come out worth quite the same)
+    const tok = ship(v);
     if (!(art ? S.print(art, tok, !!surge, item) : S.copy(cx, cy, thing.feed.art, tok, !!surge, item, 1 + handLooks().length))) owed.delete(tok);
     S.thump(cx, cy, heat, !!pressed);
     S.pulse(0.3 + 0.4 * heat);
@@ -724,9 +792,107 @@ function promptAt(cx, cy, pressed, art) {
 // While it is in your hand, each place it could go says what it would earn there, and the one it is held over
 // says what that model would then be called.
 // Either is permanent, and the first few copies are on the house.
+// The same slip previews the result while aiming and stamps the first
+// sample when training finishes. Positions here are page CSS pixels.
+let slipKey = "", slipUntil = 0, trainedId;
+function modelSlip(key, x, y, title, price, label, detail, arts, result, mode, match) {
+  const el = $("modelSlip");
+  if (key !== slipKey) {
+    slipKey = key;
+    const part = (tag, text) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      return node;
+    };
+    const head = part("header", title), icons = part("div", "");
+    head.append(part("b", price));
+    const shown = arts.length > 5 ? arts.slice(-4) : arts;
+    if (shown.length < arts.length) icons.append(part("i", "+" + (arts.length - shown.length)));
+    shown.forEach((a, i) => {
+      if (i && result) icons.append(part("i", "+"));
+      icons.append(Art.make(a, 0, result ? 35 : 39));
+    });
+    if (result) icons.append(part("i", "→"), Art.make(result, 0, 48));
+    el.className = "model-slip active " + mode + (match ? " match" : "");
+    el.replaceChildren(head, icons, part("strong", label), part("small", detail));
+  }
+  positionSlip(x, y);
+}
+function positionSlip(x, y) {
+  const el = $("modelSlip");
+  const center = Math.round(Math.max(124, Math.min(innerWidth - 124, x)));
+  el.style.left = center + "px";
+  el.style.top = Math.round(Math.max(157, y)) + "px";
+  el.style.setProperty("--tip", Math.round(x - center) + "px");
+}
+function focusPrinter(id, mode, x, y) {
+  if (Date.now() < slipUntil && !endingOpen) {
+    const at = Scene3D.where(trainedId);
+    if (at) positionSlip(at.x, at.y - 26);
+    return;
+  }
+  if (mode === "box" || mode === "empty") {
+    const p = nextFeed();
+    if (!p) return;
+    const value = perSec(gainNew(p)), buy = mode === "box";
+    modelSlip(mode + p.id + value, x, y, nextModel(), value, buy ? "Buy PC · $" + fmt(slotCost()) : "Train empty PC",
+      p.name, [p.feed.art], null, "aim", false);
+    return;
+  }
+  const q = id && M.printers.find((it) => it.id === id);
+  if (!q || introOpen || endingOpen || y < 0 || y > innerHeight) {
+    if (slipKey) { $("modelSlip").className = "model-slip"; slipKey = ""; }
+    return;
+  }
+  const name = q.name + " " + q.ver;
+  if (mode === "aim") {
+    const p = nextFeed();
+    if (!p) return;
+    const b = blendQuote(p, q.items), value = perSec(b.gain);
+    const note = b.bonus ? b.partner.name + " · " + perSec(b.bonus) + " bonus" : "Adds a source · No match bonus";
+    modelSlip("aim" + id + p.id + value, x, y, nextVersion(q), value, blendName(b), note,
+      [b.partner.feed.art, p.feed.art], blendArt(b), "aim", b.bonus);
+  } else {
+    const n = q.items.length, dollars = "$" + fmt(q.rate * q.worth * perWorth() * SPEED) + "/s";
+    const latest = q.blends.at(-1);
+    modelSlip("read" + name + dollars, x, y, name, dollars, n + (n === 1 ? " source" : " sources") + " · $" + fmt(q.worth * M.rev) + "/copy",
+      latest ? blendName(latest) + (q.blends.length > 1 ? " + " + (q.blends.length - 1) + " more" : "") : n === 1 ? q.items[0].name : "No match bonus",
+      q.items.map((it) => it.feed.art), null, "read", !!latest);
+  }
+}
+// The match is a permanent increase, so send its gold ticket to the rate
+// counter. This animation never pays a second time.
+function matchTicket(at, bonus) {
+  const target = $("perSec").getBoundingClientRect();
+  if (!target.width || target.bottom > innerHeight || CALM) return;
+  const tag = document.createElement("b");
+  tag.className = "match-ticket";
+  tag.textContent = "★ " + perSec(bonus) + " bonus";
+  document.body.append(tag);
+  const x = Math.max(70, at.x), y = at.y - 201;
+  const tx = Math.max(72, target.left + target.width / 2), ty = target.top + target.height / 2;
+  const pos = (u, v, k) => "translate(" + u + "px," + v + "px) translate(-50%,-50%) scale(" + k + ")";
+  const fly = tag.animate([
+    {transform: pos(x, y + 28, .4), opacity: 0},
+    {transform: pos(x, y, 1.1), opacity: 1, offset: .18},
+    {transform: pos(x, y - 6, 1), opacity: 1, offset: .48},
+    {transform: pos((x + tx) / 2, ty + 25, .96), opacity: 1, offset: .8},
+    {transform: pos(tx, ty, .35), opacity: 0}
+  ], {duration: 1360, delay: 480, fill: "both", easing: "ease-in-out"});
+  fly.onfinish = () => { tag.remove(); flash("statSec"); };
+}
+function showTraining(q, b, p) {
+  const at = Scene3D.where(q.id);
+  if (!at) return;
+  if (b?.bonus) matchTicket(at, b.bonus);
+  trainedId = q.id;
+  slipUntil = Date.now() + 2700;
+  modelSlip("train" + q.id + p.id, at.x, at.y - 26, q.name + " " + q.ver, perSec(b ? b.gain : gainNew(p)),
+    b ? blendName(b) : "New model", b?.bonus ? perSec(b.gain - b.bonus) + " base  " + perSec(b.bonus) + " match" : p.name,
+    b ? [b.partner.feed.art, p.feed.art] : [p.feed.art], b && blendArt(b), "trained", b?.bonus);
+}
 let feedKey = null, couldFeed = false;
-const earns = (v) => "+$" + fmt(v * perWorth() * SPEED) + (L === "classic" ? "/s" : " a second"); // (v: what it adds to M.self. Short, where the line is small.)
-const perSec = (v) => "+$" + fmt(v * perWorth() * SPEED) + "/s";                                    // ...and shorter still, for when every printer is saying it at once
+const perSec = (v) => "+$" + fmt(v * perWorth() * SPEED) + "/s";                                    // Project the change in dollars per real second.
 function renderFeed(on) {
   const p = on.bay ? nextFeed() : null, here = !!p && p.stage <= G.stage, card = $("feedCard"), S = window.Scene3D;
   const mine = here ? printersFor(p) : [], room = here && roomFor(p), more = G.slots < MAX_PRINTERS;
@@ -763,8 +929,9 @@ function renderFeed(on) {
   show("feedMeter", here);
   const can = here && canBuyProject(p), cost = here ? projectCost(p) : 0, owned = here && isBought(p);
   if (here) {
-    set("feedPrice", owned ? (!S ? "Yours. Click to feed it" : "Yours. Drop it on a PC")
-      : can ? (!S ? "Click to feed it" : cost ? "Pick it up to buy it: $" + fmt(cost) : "It's free. Take it")
+    const compare = !S || L === "classic";
+    set("feedPrice", owned ? (compare ? "Paid · Choose a model" : "Paid · Drop on a PC")
+      : can ? (compare ? "Compare models · $" + fmt(cost) : cost ? "Pick up for $" + fmt(cost) : "Free · Pick up")
       : "$" + fmt(Math.min(G.money, cost)) + " of $" + fmt(cost));
     bar("feedBar", cost ? G.money / cost : 1);
   }
@@ -776,13 +943,23 @@ function renderFeed(on) {
   const boxed = here && more && !room && G.money - (owned ? 0 : cost) >= slotCost();
   // Its ticket: what it is called over what it costs, and how much of that there is the money for. One that is
   // somewhere you do not own yet is only a shadow behind the rope, and its ticket says where it is.
+  const best = here && mine.length ? bestTarget(p, room || boxed) : null;
+  if (here && mine.length) {
+    const b = best && blendQuote(p, best.items);
+    const target = best ? best.name : room ? "Empty PC" : "New PC";
+    set("feedFx", target + " " + perSec(b ? b.gain : gainNew(p)) + (b?.bonus ? " · " + blendName(b) : "") +
+      (best ? ". Drop on a PC to blend." : ". Drop on the " + (room ? "empty PC." : "box to buy it.")));
+  }
   if (can && !couldFeed && on.bay) Sfx.ready(); // it can just be afforded: the rope drops
   couldFeed = can;
   if (S) S.offer(p ? p.feed.art : null, !here ? "mystery" : owned ? "owned" : can ? "ready" : "locked",
     !p ? "" : !here ? "In " + STAGES[p.stage].name : owned ? "" : can ? (cost ? "Buy $" + fmt(cost) : "Free") : "$" + fmt(cost), !seen("placed"),
-    here ? { fresh: room ? { short: perSec(gainNew(p)), full: nextModel() + " " + earns(gainNew(p)) } : null,
-      box: boxed ? { short: perSec(gainNew(p)), full: "New PC $" + fmt(slotCost()) + ": " + earns(gainNew(p)) } : null,
-      into: Object.fromEntries(mine.map((q) => [q.id, { short: perSec(gainInto(p, q)), full: nextVersion(q) + " " + earns(gainInto(p, q)) }])) } : null,
+    here ? { fresh: room ? { short: perSec(gainNew(p)), best: !best } : null,
+      box: boxed ? { short: perSec(gainNew(p)), best: !best } : null,
+      into: Object.fromEntries(mine.map((q) => {
+        const b = blendQuote(p, q.items);
+        return [q.id, { short: (b.bonus ? "★ " : "") + perSec(b.gain), match: !!b.bonus, best: q === best }];
+      })) } : null,
     { name: here ? p.name : "", part: here && cost ? G.money / cost : 0 });
 }
 let cardTimer = 0;
@@ -801,31 +978,42 @@ const mouthAt = () => { // where the food is on the page
 };
 // The next thing has gone somewhere. into: the printer it was dropped on (the id of what opened that printer), and it
 // is mixed in with what that printer already had; or nothing, and it has gone into an empty PC, which is now a printer
-// of it. "best": wherever it can go (a keyboard, or no scene to carry anything across): a PC of its own, buying one
-// (and the first one before it) if there is the money, and if not, the printer it would add most to.
+// of it. "best" is used by keyboard placement and opt-in auto-training.
 function feedNow(into) {
   const p = nextFeed(), S = window.Scene3D;
-  if (!p || p.stage > G.stage || endingOpen || introOpen) { update(); return false; }
-  if (into === "best") {
+  if (!p || !G.slots || !canBuyProject(p) || endingOpen || introOpen) { update(); return false; }
+  let to = M.printers.find((q) => q.id === into);
+  if (into === "box") {
+    if (roomFor(p) || G.money < slotCost() + (isBought(p) ? 0 : projectCost(p)) || !buySlot()) return false;
+  } else if (into === "best") {
     const cost = isBought(p) ? 0 : projectCost(p);
-    for (let n = 0; n < 2 && !roomFor(p) && G.money >= cost + slotCost(); n++) if (!buySlot()) break;
+    const boxed = canBuySlot() && G.money >= cost + slotCost();
+    to = bestTarget(p, roomFor(p) || boxed);
+    if (!to && !roomFor(p) && !buySlot()) return false;
+  } else if (!to && (into || !roomFor(p))) {
+    return false;
   }
-  if (!canBuyProject(p)) { update(); return false; }
-  const mine = printersFor(p), room = roomFor(p);
-  let to = mine.find((q) => q.id === into) || null;
-  if (!to && !room) { if (into !== "best" || !mine.length) { update(); return false; } to = mine.slice().sort((a, b) => gainInto(p, b) - gainInto(p, a))[0]; }
-  const gain = to ? gainInto(p, to) : 0;
+  const blend = to && blendQuote(p, to.items);
   if (!gains(() => buyProject(p.id, to ? to.id : undefined))) return false; // (the PC is a printer now, or shows what it has been given)
   lastFed = p;
+  nextTraining = Date.now() + 4500;
   mark("placed");
-  Sfx.feed();
+  Sfx.feed(blend?.bonus);
+  const trained = trainedOn(p.feed.art);
+  Studio.announce("tech", blend?.bonus ? blendName(blend) + " boosts " + trained.name : trained.name + " learns " + p.name,
+    (blend ? blend.partner.name + " and " + p.name + " now share a model. " : "A new PC joins the line. ") +
+    "Production gains " + perSec(blend ? blend.gain : gainNew(p)) + (blend?.bonus ? " including " + perSec(blend.bonus) + " for the match." : "."));
   if (S) {
-    laptopSays(FED_SAYS[Math.floor(Math.random() * FED_SAYS.length)]);
-    if (to) { // mixed into a printer: what that is worth
-      const at = S.where(to.id);
-      if (at) numberAt(at.x, at.y, "+$" + fmt(gain * perWorth() * SPEED), "a second", "up");
-    } else S.gulp();
-    for (let i = 0; i < 6; i++) S.print(p.feed.art, 0, false, itemFor(p.feed.art)); // the first batch
+    if (!to) S.gulp();
+    const printer = trained;
+    showTraining(printer, blend, p);
+    // The first sample always shows the actual match, including on models
+    // with many inputs. Subsequent prints can draw from the whole model.
+    const sample = itemFor(p.feed.art, blend, true);
+    sample.unitPrice = M.rev * printer.worth * sample.x;
+    sample.showcase = !!blend?.bonus;
+    S.print(p.feed.art, 0, false, sample);
+    S.print(p.feed.art, 0, false, printerItem(p.feed.art));
   }
   update();
   return true;
@@ -836,6 +1024,7 @@ window.addEventListener("feedbuy", (e) => {
   const p = nextFeed(), cost = p ? projectCost(p) : 0;
   if (endingOpen || introOpen || !buyFeed(p)) return;
   e.detail.ok = true;
+  slipUntil = 0;
   update();
   if (cost <= 0) return;
   Sfx.buy();
@@ -860,8 +1049,13 @@ window.addEventListener("laptopsays", (e) => {
   const lines = BEGS[e.detail.why];
   if (lines && !endingOpen && !introOpen && seen("placed")) laptopSays(lines[Math.floor(Math.random() * lines.length)]);
 });
-window.addEventListener("feedeat", () => feedNow());                  // it went into an empty PC
-window.addEventListener("feedgive", (e) => feedNow(e.detail.id));     // ...or onto a printer
+function completeDrop(e) {
+  const next = nextFeed();
+  if (!next || !isBought(next) || e.detail.art !== next.feed.art) return;
+  feedNow(e.detail.id);
+}
+window.addEventListener("feedeat", completeDrop);
+window.addEventListener("feedgive", completeDrop);
 window.addEventListener("feedhint", (e) => {                          // it cannot be afforded yet, or there is no PC for it, or an empty PC was clicked with nothing to put in it
   const why = e.detail && e.detail.why;
   if (why === "nopc") { laptopSays("it needs a PC."); if (window.Scene3D) Scene3D.noSlot(); }
@@ -884,10 +1078,9 @@ window.addEventListener("slotbuy", (e) => {
   }
 });
 $("feedCard").onclick = (e) => {
-  // Feeding is done by hand, in the scene. The sign says what and how much, and points at the pedestal.
+  if (holding()) return;
   if (!window.Scene3D && !G.slots) { if (gains(buySlot)) Sfx.buy(); else Sfx.no(); } // (no scene: the sign is selling the first PC)
-  else if (!window.Scene3D || e.detail === 0) feedNow("best"); // nothing to carry it across, or a keyboard: it goes in by itself
-  else nudgeFeed();
+  else Studio.open("models");
 };
 
 // coins burst out of the click, hang for a moment, then fly to your money
@@ -940,7 +1133,7 @@ const centreAt = () => (window.Scene3D ? Scene3D.centre() : null); // the middle
 window.addEventListener("aiprompt", (e) => { misses = 0; promptAt(e.detail.x, e.detail.y, e.detail.pressed, e.detail.art); });
 window.addEventListener("worldmiss", () => { if (++misses >= 2) { misses = 0; missHint = Date.now() + 4000; update(); } }); // clicked the sky twice: the hand says what to click
 document.addEventListener("keydown", (e) => {
-  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; // holding a key down is not clicking
+  if (Studio.active() || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; // holding a key down is not clicking
   const t = e.target, onControl = t && /^(BUTTON|INPUT|A|TEXTAREA|SELECT)$/.test(t.tagName || "");
   if (e.code === "Space" && !onControl) {
     e.preventDefault();
@@ -952,10 +1145,9 @@ document.addEventListener("keydown", (e) => {
 
 // Something reached the internet, and the shop there shows what it went for (d.price).
 // A copy made by hand was paid for when it was made (see promptAt): the shop shows what that one fetched.
-// The printers' copies are paid for all the time (see tick), so one of theirs "goes for" roughly what they have
-// brought in since the last one landed, times what its own quality and extras do to a price (d.worth). The
-// numbers that float up over the shop add those up.
-const due = { last: Date.now(), shown: 0, at: 0 };
+// A shop receipt shows the price of one example. The floating total covers
+// all automated sales actually paid by tick, including off-screen copies.
+const due = { shown: 0, at: 0 };
 // The most valuable copy it has ever sold is kept, picture and all, for the end (see ending).
 function record(d, value) {
   if (!d.item || !d.item.name || !(value > (G.best ? G.best.value * 1.02 : 0))) return;
@@ -964,12 +1156,9 @@ function record(d, value) {
 window.addEventListener("linesold", (e) => {
   const d = e.detail, now = Date.now();
   if (d.tok) { const o = owed.get(d.tok), got = o ? o.v : 0; owed.delete(d.tok); d.price = "$" + fmt(got); record(d, got); return; }
-  const from = d.art && M.printers.find((q) => q.items.some((it) => it.feed.art === d.art)), tier = from ? from.worth / avgWorth() : 1; // a printer that has been given more turns out dearer copies
-  const went = moneyRate() * SPEED * Math.min(3, Math.max(0.1, (now - due.last) / 1000)) * (d.worth || 1) * tier; // (never more than a few seconds' worth)
-  due.last = now;
+  const went = d.item?.unitPrice ?? M.rev * (trainedOn(d.art)?.worth || 1) * (d.worth || 1);
   d.price = "$" + fmt(went);
   record(d, went);
-  due.shown += went;
   if (due.shown <= 0 || now - due.at < 450 || endingOpen) return;
   due.at = now;
   const vp = $("viewport"), r = vp.getBoundingClientRect(), el = document.createElement("div"), b = document.createElement("b");
@@ -1031,7 +1220,7 @@ function takeover(s, before) {
 const LAYOUTS = ["stage", "classic"];
 let layout = LAYOUTS[0], L = layout, INS = [0, 0, 0, 0];
 function applyLayout() {
-  const next = innerWidth < 1000 ? "classic" : layout; // the stage needs room; small windows get the stacked one
+  const next = innerWidth < 1000 || $("viewport").classList.contains("no3d") ? "classic" : layout; // the stage needs room; small windows get the stacked one
   if (next === L && document.documentElement.dataset.layout === L) return; // a plain resize changes nothing
   L = next;
   document.documentElement.dataset.layout = L;
@@ -1171,7 +1360,7 @@ if (new URLSearchParams(location.search).has("art")) { // dev: ?art lays out eve
 // While it is on there is always more money than anything costs, and every upgrade is bought the moment
 // it turns up (all but the last, which ends the game: that one is still yours to press). Feeding it, filling the
 // place and moving on are left to you. It is off whenever the page loads, whatever it was set to last time;
-// ?autoplay switches it on for that visit.
+// ?autoplay switches it on for that visit and suspends saves.
 let autoPlay = false;
 function autoStep() {
   if (!autoPlay || introOpen || endingOpen) return;
@@ -1183,17 +1372,36 @@ function autoStep() {
   const box = $("autoPlay"), q = new URLSearchParams(location.search);
   try { localStorage.removeItem(SAVE_KEY + "-autoplay"); } catch (e) {} // (it used to be remembered between visits)
   autoPlay = q.has("autoplay") && q.get("autoplay") !== "0";
+  if (autoPlay) NOSAVE = true; // unlimited test funds must never reach an ordinary save
+  box.parentElement.classList.toggle("hidden", !NOSAVE);
   box.checked = autoPlay;
   box.onchange = () => { autoPlay = box.checked; };
   setInterval(autoStep, 300);
 }
 
-let lastFrame = Date.now(), lastSave = Date.now();
+let lastFrame = Date.now(), lastSave = Date.now(), nextTraining = Date.now() + 4500;
+$("autoTrain").checked = !!G.auto.train;
+$("menuBtn").classList.toggle("training", !!G.auto.train);
+$("autoTrain").onchange = (e) => {
+  G.auto.train = e.target.checked;
+  $("menuBtn").classList.toggle("training", G.auto.train);
+  nextTraining = Date.now() + 1500;
+};
+function trainNext(now) {
+  if (!G.auto.train || !G.slots || M.fed < 2 || now < nextTraining || introOpen || endingOpen || G.ended ||
+      document.hidden || Studio.active() || holding() || peeking() || G.bought.length || !$("menu").classList.contains("hidden")) return;
+  const p = nextFeed();
+  if (!p || !canBuyProject(p)) return;
+  // Save for the box when a fresh model would outperform every blend.
+  if (!roomFor(p) && G.slots < MAX_PRINTERS && !bestTarget(p, true) && G.money < projectCost(p) + slotCost()) return;
+  feedNow("best");
+}
 setInterval(() => {
   const now = Date.now();
   const dt = Math.min(5, (now - lastFrame) / 1000);
   lastFrame = now;
-  tick(dt * SPEED);
+  due.shown += tick(dt * SPEED);
+  trainNext(now);
   for (const [tok, o] of owed) if (now - o.t > 9000) owed.delete(tok); // (a copy that never arrived: the tab was hidden)
   update();
   if (now - lastSave > 5000) { save(); lastSave = now; set("saveNote", NOSAVE ? "Dev view: not saving." : "Saved."); }

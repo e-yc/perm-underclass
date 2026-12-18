@@ -1,0 +1,161 @@
+/* Channel 8. The small TV is also the way into the full broadcast. */
+#broadcast { background: #15171a; color: var(--chalk); border-radius: 9px; padding: 4px; position: relative; order: 2;
+  box-shadow: 0 3px 0 #0004; isolation: isolate; }
+#tvOpen { width: 100%; display: block; }
+.tv-picture { display: block; position: relative; overflow: hidden; border-radius: 5px; background: #17253f; }
+.tv-picture canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.tv-picture::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0px 2px, #10152916 2px 3px); }
+.tv-live, .tv-logo { position: absolute; z-index: 1; color: white; font: 850 13px/1 var(--display); text-shadow: 0 1px #0003; }
+.tv-live { top: 5px; left: 5px; background: #e43c20; padding: 3px 6px; border-radius: 2px; letter-spacing: .05em; }
+.tv-logo { bottom: 4px; right: 6px; font: italic 900 23px/.95 var(--display); text-shadow: 1px 1px 0 #161850; }
+.tv-caption { display: block; padding: 6px 6px 5px; }
+#tvTopic { display: block; color: var(--amber); text-transform: uppercase; letter-spacing: .09em; font: 800 12px/1.1 var(--display); margin-bottom: 3px; }
+#tvHeadline { display: block; font-size: 12px; line-height: 1.25; font-weight: 600; text-wrap: pretty; }
+#tvMin { position: absolute; right: 6px; top: 6px; background: #101522d9; border-radius: 4px; width: 22px; height: 21px; text-align: center; font: 700 17px/1 var(--text); }
+#tvMin:hover { background: #36404b; }
+#broadcast.minimized { padding: 0; }
+#broadcast.minimized #tvOpen { padding: 7px 32px 7px 10px; }
+#broadcast.minimized #tvHeadline, #broadcast.minimized .tv-picture { display: none; }
+#broadcast.minimized #tvTopic { margin: 2px 0; font-size: 14px; }
+#broadcast.minimized #tvTopic::before { content: "TV 8   /   "; color: white; }
+html[data-layout="stage"] #broadcast { position: absolute; z-index: 2; left: 19px; top: 145px; width: clamp(168px, 15.5vw, 218px); }
+html[data-layout="stage"] main:has(.warn:not(:empty)) #broadcast { top: 174px; }
+html[data-layout="stage"].globe #broadcast { outline: 1px solid #ccdfff50; }
+html[data-layout="stage"]:is(.peeking,.carrying) #broadcast, html[data-layout="stage"] main:has(.feedcard.show) #broadcast { visibility: hidden; }
+html[data-layout="classic"] #tvOpen { display: flex; align-items: center; gap: 5px; }
+html[data-layout="classic"] #broadcast { box-shadow: 0 0 0 1px #464b56; margin-inline: 14px; }
+html[data-layout="classic"] .tv-picture { width: 38%; max-width: 204px; flex: none; }
+html[data-layout="classic"] .tv-caption { padding-right: 22px; }
+html[data-layout="classic"] .air .tv-picture { max-width: none; width: 100%; }
+html[data-layout="classic"] .viewport.no3d { height: 78px; min-height: 78px; }
+@media(max-height: 680px) {
+  html[data-layout="stage"] #broadcast { width: 150px; top: 128px; }
+  html[data-layout="stage"] #tvHeadline { font-size: 11px; }
+}
+@media(max-height: 540px) { html[data-layout="stage"] #broadcast { display: none; } }
+.desk-key { font: 700 16px/1 var(--display); display: flex; align-items: center; gap: 6px; color: var(--chalk); white-space: nowrap; padding: 0 13px; border-left: 1px solid #434852; }
+.desk-key svg { color: var(--amber); }
+.desk-key.unlocked svg, .tick-track .mkt { color: var(--cash); }
+.tick-track .mkt.loss { color: #ff8a73; }
+.desk-key.waiting { background: var(--amber); color: var(--ink); }
+.desk-key:hover { background: #353b41; color: white; }
+@media(max-width: 540px) {
+  .desk-key, .tick-live, .menu-btn { padding-inline: 8px; }
+  .desk-key svg { display: none; }
+  .menu-btn.training::before { content: "● "; }
+}
+
+/* Shared display for live reports, training decisions, and the stock desk. */
+.studio { --fg: #fbfaf4; --muted: #b6c0c9; --edge: #3a414a; --panel:#23282f;
+  width: min(790px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); margin: auto;
+  background: var(--ink); color: var(--fg); border: 1px solid #505860; padding: 0; border-radius: 14px;
+  box-shadow: 0 20px 56px #03050a57; scrollbar-width: thin; font-size: 14px; }
+.studio::backdrop { background: #080f1e99; backdrop-filter: blur(3px); }
+.studio button:disabled { opacity: .5; }
+.studio h2 { margin: 0; font: 780 27px/1.1 var(--display); }
+.studio-top { display: flex; align-items: stretch; position: sticky; top: 0; z-index: 2; padding: 0 15px; gap: 16px; background: #0c0e11; border-bottom: 1px solid var(--edge); }
+.studio-top button { cursor: pointer; font: 700 20px/1 var(--display); color: var(--muted); padding: 16px 4px; border-bottom: 3px solid transparent; }
+.studio-top button[aria-pressed="true"] { color: var(--fg); border-color: var(--amber); }
+#studioClose { font: 500 27px/1 var(--text); padding: 6px; }
+.studio-top button:hover { color: white; }
+#deskCash { margin-left: auto; align-self: center; font: 750 22px/1 var(--display); color: var(--cash); }
+.desk-page { padding: 18px; }
+.desk-action { background: var(--cash); color: var(--ink); padding: 10px 15px; border-radius: 6px; font: 780 19px/1.1 var(--display); text-align: center; }
+.desk-action:hover:not(:disabled) { filter: brightness(1.12); }
+.desk-action:active:not(:disabled) { transform: translateY(1px); }
+#studio-news:not([hidden]) { display: grid; grid-template-columns: 1.85fr 1fr; gap: 18px; }
+.air { background: var(--panel); align-self: start; border-radius: 8px; overflow: hidden; }
+.air .tv-live { font-size: 18px; top: 12px; left: 12px; padding: 5px 10px; }
+.air .tv-logo { font-size: 45px; right: 18px; bottom: 12px; }
+.lower-third { display: flex; flex-direction: column; padding: 14px 16px 18px; gap: 8px; }
+.lower-third b, .wire button b { font: 800 14px/1 var(--display); color: var(--amber); letter-spacing: .06em; text-transform: uppercase; }
+.lower-third strong { font: 750 28px/1.04 var(--display); }
+.lower-third span { color: var(--muted); }
+.wire { display: flex; flex-direction: column; gap: 10px; }
+#newsArchive button { display: block; width: 100%; font-size: 13px; line-height: 1.3; font-weight: 550; border-top: 1px solid var(--edge); padding: 10px 0; }
+#newsArchive button b { display: block; margin-bottom: 4px; }
+#newsArchive button:hover { color: var(--cash); }
+.wire .desk-action { margin-top: auto; }
+
+#marketTop { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin: 0 0 16px; }
+#marketTop div { color: var(--muted); font-size: 12px; }
+#marketTop b { display: block; color: var(--chalk); font: 750 23px/1.3 var(--display); }
+.exchange { display: grid; grid-template-columns: 209px 1fr; gap: 12px; }
+#listings { display: flex; flex-direction: column; gap: 6px; }
+#listings button { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 8px 12px; border-radius: 7px;
+  background: var(--panel); border: 1.5px solid transparent; min-height: 66px; }
+#listings button b { font: 800 22px/1 var(--display); color: var(--sector); }
+#listings button[aria-pressed="true"] { border-color: var(--sector); background: #343943; }
+#listings button:hover:not(:disabled) { background: #343943; }
+#listings span { font-weight: 700; justify-self: end; }
+#listings small { grid-row: 2; font-size: 11px; color: var(--muted); }
+#listings em, #change { justify-self: end; font: 650 13px/1.1 var(--text); color: var(--cash); }
+#listings .loss, #change.loss { color: #ff9076; }
+#security { background: var(--panel); border-radius: 8px; padding: 15px; min-width: 0; }
+.quote { display: flex; align-items: baseline; gap: 10px; }
+.quote h2 { margin-right: auto; }
+.quote strong { font: 750 24px/1 var(--display); }
+.chart { height: 120px; background: repeating-linear-gradient(to bottom, #414754 0 1px,transparent 1px 30px); margin: 14px 0 5px; }
+.chart svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.chart-time, #tradeInfo { color: var(--muted); font-size: 12px; }
+.chart-time { display: flex; justify-content: space-between; }
+#catalyst { font-size: 14px; margin: 12px 0; padding-bottom: 10px; border-bottom: 1px solid var(--edge); }
+#position { color: var(--muted); font-size: 13px; }
+.fractions, .trades { display: flex; gap: 6px; margin-top: 10px; }
+.fractions button { flex: 1; padding: 6px; color: #c6ccd4; text-align: center; border-radius: 5px; font-weight: 650; font-size: 13px; background: #383f49; }
+.fractions button[aria-pressed="true"] { color: var(--ink); background: var(--paper); }
+.fractions button:hover { box-shadow: inset 0 0 0 1px white; }
+.trades button { flex: 1; padding-inline: 4px; }
+#sellStock { background: #ff997c; }
+#tradeInfo { margin-top: 10px; }
+#security.locked :is(.fractions,.trades,#tradeInfo) { display: none; }
+.order-bar { display: flex; align-items: center; gap: 14px; justify-content: space-between; border-top: 1px solid var(--edge); padding-top: 14px; margin-top: 14px; color: var(--muted); font-size: 13px; }
+.order-bar button { flex: none; }
+#trainSource, #trainRows button { display: flex; align-items: center; gap: 12px; }
+#trainSource { margin-bottom: 16px; }
+#trainSource h2 { margin-bottom: 5px; color: var(--paper); }
+#trainSource div { color: var(--muted); font-size: 13px; }
+#trainSource button { margin-left: auto; border-radius: 6px; color: var(--chalk); font: 700 17px var(--display); padding: 7px 11px; background: var(--edge); white-space: nowrap; }
+#trainSource button[aria-pressed="true"] { color: var(--ink); background: var(--cash); }
+#studio-models canvas { image-rendering: pixelated; flex: none; }
+#trainRows { display: flex; flex-direction: column; gap: 7px; max-height: min(47dvh, 410px); overflow: auto; scrollbar-width: thin; }
+#trainRows button { width: 100%; padding: 8px 12px; border-radius: 7px; background: var(--panel); border: 2px solid transparent; }
+#trainRows button:hover:not(:disabled) { background: #303641; }
+#trainRows button[aria-pressed="true"] { border-color: var(--cash); background: #253a33; }
+#trainRows button:disabled { opacity: 1; }
+#trainRows b { font: 730 20px/1.1 var(--display); }
+#trainRows .matched b { color: #ffcc69; }
+#trainRows strong { color: var(--cash); font: 780 23px/1 var(--display); text-align: right; margin-left: auto; white-space: nowrap; }
+#trainRows small { display: block; color: var(--muted); font: 520 12px/1.3 var(--text); margin-top: 4px; }
+@media(max-width: 650px) {
+  .desk-page { padding: 12px; }
+  .studio-top { padding: 0 9px; gap: 7px; }
+  .studio-top button { font-size: 17px; padding: 14px 2px; }
+  #studioClose { padding: 4px; }
+  #deskCash { font-size: 17px; }
+  .exchange, #studio-news:not([hidden]) { grid-template-columns: 1fr; }
+  #listings { flex-direction: row; gap: 4px; }
+  #listings button { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 0; font-size: 11px; }
+  #listings button b { font-size: 16px; }
+  #listings button small { display: none; }
+  #listings button em { font-size: 11px; }
+  #marketTop b { font-size: 17px; }
+  #marketTop div { font-size: 11px; }
+  #security { padding: 10px; }
+  .chart { height: 88px; }
+  .quote h2, #trainSource h2 { font-size: 21px; }
+  .quote strong { font-size: 19px; }
+  #trainRows button, #trainSource { gap: 8px; padding: 5px; }
+  #trainRows b, #trainSource button { font-size: 16px; }
+  #trainRows strong { font-size: 18px; }
+  #trainRows small { font-size: 11px; }
+  #trainRows strong small { max-width: 70px; white-space: normal; }
+  #trainSource button { padding-inline: 6px; }
+  .order-bar { font-size: 12px; }
+  .order-bar button { font-size: 17px; padding: 9px; }
+}
+.upgrade-chip { position: fixed; left: -18px; top: -18px; pointer-events: none; z-index: 22; width: 36px; height: 36px; display: grid; place-items: center;
+ background: var(--cash); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 3px var(--ink); font: 800 23px/1 var(--display); border-radius: 7px; }
+.droptag.best { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--paper); }
+.match-ticket { position: fixed; left: 0; top: 0; z-index: 19; pointer-events: none; white-space: nowrap; background: #ffcf5c;
+  color: #19191d; border: 2px solid currentColor; border-radius: 5px; padding: 4px 9px; font: 800 19px/1.12 var(--display); box-shadow: 0 3px #16191f40; }

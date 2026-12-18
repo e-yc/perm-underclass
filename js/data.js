@@ -85,6 +85,41 @@ const MAX_PRINTERS = 12; // how many printers the line has room for
 const MODELS = ["Magna", "Solus", "Purple", "Gary", "Possum", "Ballad", "Drizzle", "Omega", "Gravel", "Otto", "Moth", "Polka"];
 const VERSION_STEPS = [[1, 1, 0.5, 0.5, 0.5, 0.5, 0.9, 0.1], [0.1, 0.4, 0.5, 0.1, 0.9], [1, 0.5, 0.2, 0.3, 1], [0.5, 0.5, 1, 0.7, 0.3]];
 const MIX_WORTH = 1; // mixed into a printer, a thing makes that printer's copies worth this much more (as a multiple of what a copy of the first thing it was given sells for), divided by how many things the printer already has
+// Each recipe can be learnt in either order. The optional third field is a
+// special print with its own sprite and a Blender model.
+const RECIPES = new Map([
+  ["card", "homework", "Box Score", "scorecard"],
+  ["homework", "diary", "Secret Notes", "secret"],
+  ["diary", "tape", "Audio Diary", "audio"],
+  ["card", "album", "Family All-Stars"],
+  ["diary", "album", "Scrapbook"],
+  ["homework", "starter", "Science Fair"],
+  ["album", "painting", "Family Portrait"],
+  ["painting", "novel", "Illustrated Edition"],
+  ["diary", "novel", "Tell-All"],
+  ["painting", "vase", "Painted Porcelain"],
+  ["novel", "voice", "Audiobook"],
+  ["tape", "voice", "Duet"],
+  ["card", "statue", "Hall of Fame"],
+  ["vase", "bonsai", "Pocket Garden"],
+  ["statue", "dinosaur", "Fossil Exhibit"],
+  ["dinosaur", "game", "Fossil Quest"],
+  ["homework", "laws", "Bar Exam"],
+  ["novel", "movies", "Screen Adaptation"],
+  ["game", "movies", "Cutscene"],
+  ["movies", "songs", "Soundtrack"],
+  ["tape", "songs", "Greatest Hits"],
+  ["painting", "wave", "Seascape"],
+  ["voice", "languages", "Live Translation"],
+  ["laws", "languages", "Universal Code"],
+  ["bonsai", "seeds", "Tiny Forest"],
+  ["starter", "seeds", "Whole Grain"],
+  ["dinosaur", "mammoth", "Ice Age"],
+  ["wave", "seagod", "High Tide"],
+  ["statue", "seagod", "Sea Idol"],
+  ["game", "itself", "New Game Plus"],
+  ["diary", "itself", "Autobiography"],
+].map(([a, b, name, edition]) => [[a, b].sort().join("+"), { name, edition }]));
 const KINDS = [
   { id: "pictures", name: "Pictures", its: "picture printer" },
   { id: "writing", name: "Writing", its: "writing printer" },
@@ -474,7 +509,7 @@ const NEWS = [
    "Michigan 'concerned.' Indiana 'next.'",
    "Lake Erie water level described as 'a suggestion.'",
    "Cleveland relocated to make room; residents call it 'the most that has ever happened here.'"],
-  ["Stock market replaced by a single ticker: FEED.",
+  ["Analysts spend another trading day staring at FEED.",
    "National anthem updated to the sound of a dial-up modem.",
    "Grand Canyon filled with racks; reviews improve to 4.5 stars.",
    "Nation's dads report thermostats 'no longer in their control.'",
@@ -501,7 +536,6 @@ const NEWS = [
    "Last remaining human hobby identified as 'being cooled around.'",
    "Census: permanent underclass now 100% of population, minus one."],
 ];
-const MARKETS = ["GPU ▲ 412%", "WATER ▲ 9,000%", "GARY ▼ 12%", "FEED ▲ ∞", "ELECTRICITY ▲ 780%", "HUMAN LABOR ▼ 99%", "FANS ▲ 300%", "QUIET ▼ 100%"];
 
 // Surges: for a few seconds the outside world is paying attention and every click pays ten times as much. (A click is
 // worth something like half a second of everything the printers bring in, all the way through the game, so a surge
