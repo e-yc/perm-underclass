@@ -270,15 +270,27 @@ export const POWER = [
 export const WATER_WORKS = [
   null,
 
-  // The bedroom: the jug off a water cooler, on a milk crate, with a hose into the bathroom sink. And another, with its
-  // hose in the toilet.
-  ({ wx, wy, t }) => [
-    box("#d9534a", 0.74, 0.4, 0.74, -0.1, 0, 0),
-    cyl(GLASS, 0.64, 0.9, -0.1, 0.4, 0), cyl(GLASS, 0.27, 0.2, -0.1, 1.3, 0), cyl(WATER, 0.56, 0.86, -0.1, 0.42, 0, { lvl: "y" }),
-    box(WHITE, 0.34, 0.16, 0.34, -0.1, 1.5, 0), box(LED, 0.13, 0.06, 0.13, -0.1, 1.66, 0),
-    ...hose(GREEN, [[0.04, 1.6, 0], [0.4, 1.78, 0], [wx * 0.62, 1.2, 0], [wx, wy + 0.3, 0]], 0.11),
-    pipe(MAIN, [-0.42, 0.2, 0], t, 0.1, { dry: DRY }),
-  ],
+  // The bedroom: the jug off a water cooler, on a milk crate, one filled from the bathroom sink and one from the toilet.
+  // Their hoses lie along the floor, out through the bedroom door (`via`: how far off it is, straight ahead) and across
+  // the bathroom to the water (at `to`), up over the rim and in.
+  ({ wx, wy, t, via, to }) => {
+    const run = [[0.04, 1.6, 0], [0.4, 1.78, 0]]; // out of the cap
+    if (!to) run.push([wx * 0.62, 1.2, 0], [wx, wy + 0.3, 0]);
+    else {
+      const F = 0.07, dx = to[0] - via, dz = to[2], far = Math.hypot(dx, dz) || 1, ux = dx / far, uz = dz / far;
+      const short = (d, y) => [to[0] - ux * d, y, to[2] - uz * d];              // that far short of the water, coming from the door
+      const lay = (a, b, k) => [1, 2].map((i) => [a[0] + (b[0] - a[0]) * i / 3 - (b[2] - a[2]) * k * (3 - 2 * i), F, a[2] + (b[2] - a[2]) * i / 3 + (b[0] - a[0]) * k * (3 - 2 * i)]); // (a hose never lies straight)
+      const A = [0.84, F, 0], V = [via, F, 0], B = short(1, F);
+      run.push([0.7, 1, 0], A, V, ...lay(V, B, 0.05), B, short(0.66, to[1] + 0.34), short(0.3, to[1] + 0.42), short(0.1, to[1] + 0.02));
+    }
+    return [
+      box("#d9534a", 0.74, 0.4, 0.74, -0.1, 0, 0),
+      cyl(GLASS, 0.64, 0.9, -0.1, 0.4, 0), cyl(GLASS, 0.27, 0.2, -0.1, 1.3, 0), cyl(WATER, 0.56, 0.86, -0.1, 0.42, 0, { lvl: "y" }),
+      box(WHITE, 0.34, 0.16, 0.34, -0.1, 1.5, 0), box(LED, 0.13, 0.06, 0.13, -0.1, 1.66, 0),
+      ...hose(GREEN, run, 0.11),
+      pipe(MAIN, [-0.42, 0.2, 0], t, 0.1, { dry: DRY }),
+    ];
+  },
 
   // Mom's house: her garden hose, off its reel, filling a rain barrel from the tub under the tap.
   ({ wx, wy, t }) => [

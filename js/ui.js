@@ -1000,7 +1000,8 @@ if (new URLSearchParams(location.search).has("art")) { // dev: ?art lays out eve
 // ---------- auto play (a switch in the menu, for testing) ----------
 // While it is on there is always more money than anything costs, and every upgrade in Research is bought the moment
 // it turns up (all but the last, which ends the game: that one is still yours to press). Feeding it, filling the
-// place and moving on are left to you. ?autoplay switches it on for one visit (?autoplay=0: off).
+// place and moving on are left to you. It is off whenever the page loads, whatever it was set to last time;
+// ?autoplay switches it on for that visit.
 let autoPlay = false;
 function autoStep() {
   if (!autoPlay || introOpen || endingOpen) return;
@@ -1010,13 +1011,10 @@ function autoStep() {
 }
 {
   const box = $("autoPlay"), q = new URLSearchParams(location.search);
-  try { autoPlay = localStorage.getItem(SAVE_KEY + "-autoplay") === "1"; } catch (e) {}
-  if (q.has("autoplay")) autoPlay = q.get("autoplay") !== "0";
+  try { localStorage.removeItem(SAVE_KEY + "-autoplay"); } catch (e) {} // (it used to be remembered between visits)
+  autoPlay = q.has("autoplay") && q.get("autoplay") !== "0";
   box.checked = autoPlay;
-  box.onchange = () => {
-    autoPlay = box.checked;
-    try { localStorage.setItem(SAVE_KEY + "-autoplay", autoPlay ? "1" : "0"); } catch (e) {}
-  };
+  box.onchange = () => { autoPlay = box.checked; };
   setInterval(autoStep, 300);
 }
 

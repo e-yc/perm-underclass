@@ -22,9 +22,9 @@
 
 const SAVE_KEY = "intelligence-clicker-v3";
 
-// PROTOTYPE: game time runs 20x real time so the loop can be tested quickly.
-// Override with ?speed=1 for the intended pace.
-const DEFAULT_SPEED = 20;
+// Game time runs at the pace it was tuned for. ?speed=20 runs it twenty times as fast, to test the loop quickly
+// (the menu has a link for that).
+const DEFAULT_SPEED = 1;
 const SPEED = (() => {
   if (typeof location === "undefined") return 1;
   const n = parseFloat(new URLSearchParams(location.search).get("speed"));

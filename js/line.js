@@ -376,7 +376,7 @@ export function makeLine(canvas, hooks) {
   // It stands in the bay: on a pedestal at the near end of the line, with its price tied to the pedestal.
   // state: "locked" too dear · "ready" you can afford it · "owned" bought, and yours to feed · "mystery" it is somewhere
   // you do not own yet.   st: "" at rest · "drag" in your hand · "give" going into a PC · "back" on its way back
-  const FOOD = 58, PLINTH = 32; // how big it stands, and how tall the pedestal under it is
+  const FOOD = 58, PLINTH = 64; // how big it stands, and how tall the pedestal under it is: tall enough to stand well clear of the floor's far edge, against the sky
   // A price tag: a paper label on a string, tied to the thing it is the price of and hanging off it, a little crooked.
   // As long as what it says. Grey paper while that cannot be afforded; green when it can, and then it swings.
   const TAG_H = 17.5, TAG_TILT = -0.07;
@@ -428,12 +428,12 @@ export function makeLine(canvas, hooks) {
     };
     const slab = new THREE.MeshLambertMaterial({ map: painted((x) => stone(x, 96, 48), 96, 48) });
     const shaft = new THREE.MeshLambertMaterial({ transparent: true, map: painted((x) => {
-      stone(x, 96, 128);
-      const fade = x.createLinearGradient(0, 128 * 0.36, 0, 128); // from a third of the way down, it thins out to nothing
+      stone(x, 96, 192);
+      const fade = x.createLinearGradient(0, 192 * 0.46, 0, 192); // where it is down among the floor's black, it thins out to nothing
       fade.addColorStop(0, "rgba(0, 0, 0, 0)"); fade.addColorStop(0.55, "rgba(0, 0, 0, 0.6)"); fade.addColorStop(0.9, "rgba(0, 0, 0, 1)"); fade.addColorStop(1, "rgba(0, 0, 0, 1)");
       x.globalCompositeOperation = "destination-out";
-      x.fillStyle = fade; x.fillRect(0, 128 * 0.36, 96, 128);
-    }, 96, 128) });
+      x.fillStyle = fade; x.fillRect(0, 192 * 0.46, 96, 192);
+    }, 96, 192) });
     const plinth = new THREE.Group();
     plinth.position.set(PAD_X, 0, 6);
     root.add(plinth);
@@ -754,7 +754,7 @@ export function makeLine(canvas, hooks) {
     boxAt(ghostBox, gx, 18 * fit, FACE_Z - (BOX_D / 2) * fit, 25 * fit, 25 * fit);
     priceTag(crateTag, shopSlot ? shopSlot.label : "", shopSlot ? shopSlot.state : "", s * fit * 0.8);
     boxAt(netBox, x1 + NX * netS, 48 * netS, NET_Z, NX * netS, 50 * netS);
-    boxAt(food.box, PAD_X, 52, 6, 36, 54); // (the thing and its pedestal)
+    boxAt(food.box, PAD_X, 72, 6, 36, 74); // (the thing and its pedestal)
     priceTag(food.tag, food.label, food.state, s);
     const key = [ax, ay, s, insetB, x1].map((n2) => n2.toFixed(1)).join();
     if (key !== cssKey) {

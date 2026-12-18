@@ -272,8 +272,9 @@ gl_Position = projectionMatrix * mvPosition;
     return out.setPosition((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   }
   const mix = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); }; // 0..1, the same every time
-  // where water works can stand: on the ground at p, drawing from the water at w, s big (and `lift` up on a foot, if they stand in the water)
-  const pumpAt = (p, w, s, lift = 0) => ({ p, w, s, lift });
+  // where water works can stand: on the ground at p, drawing from the water at w, s big (and `lift` up on a foot, if they stand
+  // in the water; and `via`, a doorway their hose has to go through to get to it)
+  const pumpAt = (p, w, s, lift = 0, via = null) => ({ p, w, s, lift, via });
   // ...or out at sea, on the globe: [lat, lon] of each, s big, standing that high (and how far out the sea is, if not where it usually is)
   const SEA = 10 - 0.05; // (see R)
   const offshore = (list, s, lift = 0, rad = SEA) => list.map(([lat, lon]) => ({ at: [lat, lon], s, lift: lift * s, rad }));
@@ -595,7 +596,13 @@ gl_Position = projectionMatrix * mvPosition;
         let wx = s, wy = 0;
         if (w.at) X.copy(flat).divideScalar(d); // out at sea, it faces away from the land
         else { X.set(w.w[0] - at.x, 0, w.w[2] - at.z); wx = X.length(); X.normalize(); wy = w.w[1] - at.y; }
-        return { P: at, up, X, Z: V3(0, 0, 0).crossVectors(X, up), s, wx: Math.max(0.95, wx / s), wy: wy / s, lift: (w.lift || 0) / s, root, g: 0, t: 0 };
+        let via = 0, to = null; // through a doorway: it faces the doorway, that far off, and the water is at `to` from where it stands
+        if (w.via) {
+          X.set(w.via[0] - at.x, 0, w.via[2] - at.z); via = X.length() / s; X.normalize();
+          const Z = _ub.crossVectors(X, up), W = _ua.set(w.w[0], w.w[1], w.w[2]).sub(at);
+          to = [W.dot(X) / s, W.dot(up) / s, W.dot(Z) / s];
+        }
+        return { P: at, up, X, Z: V3(0, 0, 0).crossVectors(X, up), s, wx: Math.max(0.95, wx / s), wy: wy / s, lift: (w.lift || 0) / s, via, to, root, g: 0, t: 0 };
       });
       if (!S.length) return null;
       // (out of the power lines' aisles, and by way of the plots that are built on first, so the mains keep to where the racks are)
@@ -613,7 +620,7 @@ gl_Position = projectionMatrix * mvPosition;
       // the works, each with its own pipe to where its main starts
       for (const q of S) {
         const t = _ub.copy(Q[T.slot[q.root]].at).sub(q.P);
-        q.parts = WATER_WORKS[stage]({ wx: q.wx, wy: q.wy, lift: q.lift, t: [t.dot(q.X) / q.s, t.dot(q.up) / q.s, t.dot(q.Z) / q.s] });
+        q.parts = WATER_WORKS[stage]({ wx: q.wx, wy: q.wy, lift: q.lift, via: q.via, to: q.to, t: [t.dot(q.X) / q.s, t.dot(q.up) / q.s, t.dot(q.Z) / q.s] });
         q.F = new THREE.Matrix4().makeBasis(q.X, q.up, q.Z).setPosition(q.P);
       }
       const works = kits(o.waterIn || g, S);
@@ -880,7 +887,7 @@ gl_Position = projectionMatrix * mvPosition;
   //   r      radius to frame;  el: camera elevation;  T: camera target (default origin)
   //   swing  [centre, amplitude] for a gentle sway, or null for a slow full orbit
   //   slot   where the previous territory physically sits: { p, k (scale), b (rotation) }
-  //   foot   [w, h, d] of the box you can click (flat scenes); globe scenes are a ball
+  //   foot   [w, h, d] of the box you can click (flat scenes); globe scenes are a ball. wing: a second box, off to one side
   //   fx     how the place reacts when you keep clicking it. Each one plays something you can see
   //          and returns the spot to hang the caption on, or null if it cannot be seen right now.
   //          The names are the ones used in REACTIONS in data.js.
@@ -933,20 +940,39 @@ gl_Position = projectionMatrix * mvPosition;
       mesh(cat, BOX, fixed("#3a3934"), 0.1, 0.5, 0.1, -0.5, 0.3, 0); // tail, unimpressed
       cat.position.copy(catHome);
       g.add(poster, cat);
-      // the bathroom sink, moved in under the window: this is where the water comes from
-      for (const [w, h, d, c, x, y, z] of [[0.45, 1.5, 0.4, "#f4f1e6", -1.2, 0, -7.02], [1.5, 0.38, 0.95, "#f4f1e6", -1.2, 1.5, -6.82],
-        [0.12, 0.42, 0.12, "#97a3af", -1.2, 1.88, -7.16], [0.1, 0.1, 0.36, "#97a3af", -1.2, 2.22, -7.04]]) slab(g, w, h, d, c, x, y, z);
-      mesh(g, BOX, fixed(WATER), 1.24, 0.05, 0.68, -1.2, 1.86, -6.8, false);
-      // ...and the toilet, moved in beside it: its lid is up, and it is the other place the water comes from
-      for (const [w, h, d, c, x, y, z] of [[1.15, 1.05, 0.42, "#f4f1e6", 1.15, 0.85, -7.06], [1.25, 0.1, 0.5, "#e6e2d6", 1.15, 1.9, -7.06],
-        [0.16, 0.08, 0.06, "#97a3af", 0.75, 1.6, -6.83], [0.9, 0.95, 0.08, "#f4f1e6", 1.15, 0.88, -6.8]]) slab(g, w, h, d, c, x, y, z);
-      mesh(g, CYL, fixed("#f4f1e6"), 0.75, 0.52, 0.9, 1.15, 0, -6.42);
-      mesh(g, CYL, fixed("#f4f1e6"), 1, 0.36, 1.16, 1.15, 0.5, -6.36);
-      mesh(g, CYL, fixed(WATER), 0.66, 0.05, 0.8, 1.15, 0.84, -6.34, false);
-      const blocked = (x, z) => inRect(x, z, -5.1, -3.8, 5.4, 7.8) || inRect(x, z, 4.6, -5.9, 5.8, 3.8) || inRect(x, z, 0, -6.05, 4.6, 2.7);
+      // The bathroom is the next room along, through a doorway in the wall by the desk: its sink and its toilet are where
+      // the water comes from. (That wall is cut down low, as the two nearest you are, so the desk can be seen over it: only
+      // the door frame stands, and that far enough along not to get between you and the laptop.)
+      const BX = 7.5, BW = 5, BD = 7, bx = BX + BW / 2, bz = -7.5 + BD / 2, DOOR = [-3, -1]; // where it starts, how wide and deep it is, and where along that wall the doorway is
+      slab(g, BW, 0.4, BD, "#c9d6d6", bx, -0.4, bz);
+      const tiles = new THREE.CanvasTexture(Object.assign(document.createElement("canvas"), { width: 64, height: 64 }));
+      { const x = tiles.image.getContext("2d"); x.fillStyle = "#eef4f3"; x.fillRect(0, 0, 64, 64); x.fillStyle = "#bfd5d6"; x.fillRect(0, 0, 32, 32); x.fillRect(32, 32, 32, 32); }
+      tiles.colorSpace = THREE.SRGBColorSpace; tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(BW / 2, BD / 2); tiles.anisotropy = 4;
+      mesh(g, BOX, new THREE.MeshLambertMaterial({ map: tiles }), BW, 0.02, BD, bx, 0, bz).castShadow = false; // its floor is tiled
+      slab(g, BW, 7, 0.4, "#cfe1df", bx, 0, -7.5);
+      slab(g, BW, 2.6, 0.06, "#eef4f3", bx, 0, -7.28); // (and its wall, halfway up)
+      slab(g, 0.3, 1.1, DOOR[0] + 7.3, WALL, BX, 0, (DOOR[0] - 7.3) / 2);
+      slab(g, 0.3, 1.1, -7.5 + BD - DOOR[1], WALL, BX, 0, (-7.5 + BD + DOOR[1]) / 2);
+      for (const z of DOOR) slab(g, 0.36, 4.2, 0.22, "#9a7650", BX, 0, z);
+      slab(g, 0.36, 0.24, DOOR[1] - DOOR[0] + 0.22, "#9a7650", BX, 4.2, (DOOR[0] + DOOR[1]) / 2);
+      glow(g, 1.5, 1.1, 0.1, "#cfeaff", 11.2, 4.4, -7.25); // a small window, high up
+      const SINK = 9, LOO = 11.2;
+      for (const [w, h, d, c, x, y, z] of [[0.45, 1.5, 0.4, "#f4f1e6", SINK, 0, -7.02], [1.5, 0.38, 0.95, "#f4f1e6", SINK, 1.5, -6.82],
+        [0.12, 0.42, 0.12, "#97a3af", SINK, 1.88, -7.16], [0.1, 0.1, 0.36, "#97a3af", SINK, 2.22, -7.04],
+        [1.5, 1.9, 0.06, "#aab6bf", SINK, 2.9, -7.27]]) slab(g, w, h, d, c, x, y, z); // the sink, its tap, and the mirror over it
+      mesh(g, BOX, fixed(WATER), 1.24, 0.05, 0.68, SINK, 1.86, -6.8, false);
+      glow(g, 1.3, 1.7, 0.08, "#e3f3ff", SINK, 3, -7.25);
+      // the toilet, with its lid up
+      for (const [w, h, d, c, x, y, z] of [[1.15, 1.05, 0.42, "#f4f1e6", LOO, 0.85, -7.06], [1.25, 0.1, 0.5, "#e6e2d6", LOO, 1.9, -7.06],
+        [0.16, 0.08, 0.06, "#97a3af", LOO - 0.4, 1.6, -6.83], [0.9, 0.95, 0.08, "#f4f1e6", LOO, 0.88, -6.8]]) slab(g, w, h, d, c, x, y, z);
+      mesh(g, CYL, fixed("#f4f1e6"), 0.75, 0.52, 0.9, LOO, 0, -6.42);
+      mesh(g, CYL, fixed("#f4f1e6"), 1, 0.36, 1.16, LOO, 0.5, -6.36);
+      mesh(g, CYL, fixed(WATER), 0.66, 0.05, 0.8, LOO, 0.84, -6.34, false);
+      const blocked = (x, z) => inRect(x, z, -5.1, -3.8, 5.4, 7.8) || inRect(x, z, 4.6, -5.9, 5.8, 3.8) || inRect(x, z, 6.5, -2.05, 2, 3);
       const units = near(rackGrid(-6.4, 6.6, -6.2, 6.6, 1.45, [0.95, 2.3, 0.95], blocked), 4.6, 0, -6.1).slice(0, 40);
-      const water = [pumpAt([-1.2, 0, -5.45], [-1.2, 1.88, -6.8], 0.95), pumpAt([1.15, 0, -5.2], [1.15, 0.86, -6.34], 0.95)]; // a jug at each
-      return { f: field(g, units, { convert: false, water }), r: 11, el: 0.62, swing: [0.78, 0.42], foot: [15, 7, 15], slot: { p: [4.6, 1.95, -5.9], k: 0.3 }, fx: {
+      // a jug for each, just inside the bedroom door, with its hose out through the doorway and across the bathroom floor
+      const water = [pumpAt([6.3, 0, -2.75], [SINK, 1.88, -6.8], 0.95, 0, [BX, 0, -2.3]), pumpAt([6.3, 0, -1.35], [LOO, 0.86, -6.34], 0.95, 0, [BX, 0, -1.7])];
+      return { f: field(g, units, { convert: false, water }), r: 12.2, el: 0.62, swing: [0.78, 0.42], T: V3(1.7, 0, -0.6), foot: [15, 7, 15], wing: [BX, BX + BW, -7.5, -7.5 + BD, 7], slot: { p: [4.6, 1.95, -5.9], k: 0.3 }, fx: {
         hum() { ripple(V3(0, 0, 0), 1.6); kick = 1; return V3(0, 1.2, 3); },
         poster() {
           if (!poster.userData.down) {
@@ -996,7 +1022,7 @@ gl_Position = projectionMatrix * mvPosition;
       slab(g, 0.12, 1.3, 0.12, "#97a3af", 4.1, 0, -3); slab(g, 0.42, 0.1, 0.1, "#97a3af", 4.3, 1.2, -3);
       mesh(g, CYL, fixed("#aab2b9"), 1.5, 0.7, 1.5, 4.95, 0, -3); mesh(g, CYL, fixed(WATER), 1.3, 0.06, 1.3, 4.95, 0.66, -3, false);
       // the bedroom is upstairs, behind the lit window
-      return { f: field(g, units, { convert: false, water: [pumpAt([5.05, 0, -0.5], [4.95, 0.7, -3], 0.95)] }), r: 18, el: 0.6, swing: null, shell, foot: [26, 8, 26], slot: { p: [2.3, 3.05, -1.3], k: 0.2 }, fx: {
+      return { f: field(g, units, { convert: false, water: [pumpAt([5.05, 0, -0.5], [4.95, 0.7, -3], 0.95)] }), r: 18, el: 0.6, swing: null, shell, foot: [26, 8, 26], slot: { p: [1.4, 3.05, -1.3], k: 0.2 }, fx: {
         mom() { blink(H.wins, "#ffe08a", 1, 2.4); return visit(mom, H.door); },
         lights() { blink(H.wins.concat(bedWin), "#3a3934", 6, 1); return V3(0, 8.8, -2.5); },
       } };
@@ -1311,8 +1337,11 @@ gl_Position = projectionMatrix * mvPosition;
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     caster.setFromCamera(ndc, camera);
     if (cur.globe) { hitBall.radius = cur.ball || R; return !!caster.ray.intersectSphere(hitBall, hitP); }
-    const f = cur.foot;
+    const f = cur.foot, e = cur.wing; // (and a room off to one side of it, if it has one: [x0, x1, z0, z1, h])
     hitBox.min.set(-f[0] / 2, -0.6, -f[2] / 2); hitBox.max.set(f[0] / 2, f[1], f[2] / 2);
+    if (caster.ray.intersectBox(hitBox, hitP)) return true;
+    if (!e) return false;
+    hitBox.min.set(e[0], -0.6, e[2]); hitBox.max.set(e[1], e[4], e[3]);
     return !!caster.ray.intersectBox(hitBox, hitP);
   }
   let vr = 10; // the radius the view frames right now, so effects are the same size on screen at every scale
