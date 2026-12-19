@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Entire Planet · Datacenter Clicker</title>
+  <link rel="stylesheet" href="standalone.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>The Entire Planet</h1>
+    <span>Stage 13 &nbsp; / &nbsp; Art study</span>
+  </header>
+  <!-- comparison start -->
+  <section id="planet-study" aria-label="Compare views of The Entire Planet">
+    <style>
+      #planet-study { display:grid; gap:14px; min-width:0; }
+      #planet-study .orbit { display:grid; grid-template-columns:minmax(0,1fr); aspect-ratio:7/5; overflow:hidden; border-radius:12px; }
+      #planet-study .orbit > * { grid-area:1/1; width:100%; height:100%; min-width:0; }
+      #planet-study canvas { touch-action:none; cursor:grab; }
+      #planet-study canvas:active { cursor:grabbing; }
+      #planet-study .command { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+      #planet-study .progress-label { display:flex; align-items:baseline; justify-content:space-between; gap:1em; }
+      #planet-study .progress-control { flex:1 1 210px; }
+      #planet-study .mode-pairs { display:flex; gap:8px; flex-wrap:wrap; }
+    </style>
+    <div class="orbit">
+      <img src="shader.webp" alt="The Americas seen from space, with sunlit oceans and moving cloud bands">
+      <canvas width="1008" height="720" aria-label="Rotatable planet" role="img" hidden></canvas>
+    </div>
+    <div class="command">
+      <div class="mode-pairs" role="group" aria-label="Art direction">
+        <div class="viz-controls">
+          <button type="button" class="btn" data-mode="original" data-still="original.webp" aria-pressed="false">Original</button>
+          <button type="button" class="btn" data-mode="asymmetric" data-still="asymmetric.webp" aria-pressed="false">Asymmetric</button>
+        </div>
+        <div class="viz-controls">
+          <button type="button" class="btn" data-mode="shader" aria-pressed="true">Shadertoy</button>
+          <button type="button" class="btn" data-mode="combined" data-still="combined.webp" aria-pressed="false">Combined</button>
+        </div>
+      </div>
+      <div data-live>
+        <div class="viz-controls" role="group" aria-label="Camera and animation">
+          <button type="button" class="btn" data-turn="-1" aria-label="Rotate left">←</button>
+          <button type="button" class="btn" data-play>Pause</button>
+          <button type="button" class="btn" data-turn="1" aria-label="Rotate right">→</button>
+        </div>
+      </div>
+    </div>
+    <div data-live>
+      <div class="command">
+        <div class="progress-control" data-build>
+          <div class="progress-label">
+            <label class="form-label" for="planet-build">Build progress</label>
+            <output class="tabular-nums" for="planet-build">45%</output>
+          </div>
+          <input class="form-range" id="planet-build" type="range" min="0" max="100" value="45">
+        </div>
+        <div class="viz-controls">
+          <div data-map>
+            <label class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" data-earth checked>
+              <span class="form-check-label">Earth map</span>
+            </label>
+          </div>
+          <div data-weather>
+            <label class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" data-clouds checked>
+              <span class="form-check-label">Clouds</span>
+            </label>
+          </div>
+          <label class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" data-bloom checked>
+            <span class="form-check-label">Bloom</span>
+          </label>
+        </div>
+      </div>
+    </div>
+    <div class="text-small text-muted" data-status aria-live="polite"></div>
+  </section>
+  <!-- comparison end -->
+  <footer>Earth imagery from NASA Earth Observatory, Blue Marble Next Generation. Elevation and ocean depth from GEBCO via NASA. Planet and cloud shaders adapted from Morgan McGuire (@CasualEffects). Original view captured in Datacenter Clicker.</footer>
+</main>
+<script src="shaders.js"></script>
+<script src="earth-maps.js"></script>
+<script src="hardware.js"></script>
+<script src="engine.js"></script>
+<script src="controls.js"></script>
+</body>
+</html>

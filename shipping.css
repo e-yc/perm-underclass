@@ -1,0 +1,50 @@
+/* The box upgrades, register and packing station use the same taped carton. */
+.cart-count::before, .basket-glyph::before {
+  mask: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23f9ce83' d='M3 1h10v1h1v2h1v11H1V4h1V2h1z'/%3E%3Cpath fill='%23df9b50' d='M1 5h14v9H1z'/%3E%3Cpath fill='%23955a2a' d='M1 4h14v1H1zm0 10h14v1H1z'/%3E%3Cpath fill='%23fff0bb' d='M7 1h2v3h1v4H6V4h1z'/%3E%3Cpath fill='white' d='M9 9h5v4H9z'/%3E%3Cpath fill='%2346332b' d='M10 10h1v2h-1zm2 0h1v2h-1z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.shipment-company {
+  color: var(--site-ink);
+  background: color-mix(in srgb, var(--site-bar), black 12%);
+  font: 770 16px/1 var(--display);
+  border-radius: 3px;
+  padding: 3px 5px;
+  white-space: nowrap;
+}
+/* A stable footprint keeps the receipt target still when the company changes. */
+.cart-summary .shipment-company { flex: none; width: 110px; text-align: center; font-size: 15px; }
+.shipment-label { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.shipment-label small { font: 600 12px/1.2 var(--text); }
+
+/* Preview the first few prints when a full box would shrink them to dots.
+   The count and expanded receipt always include the entire shipment. */
+.cart-prints { container: shipment / inline-size; }
+@container shipment (width < 126px) {
+  .cart-prints canvas:nth-child(n+6) { display: none; }
+}
+@container shipment (width < 78px) {
+  .cart-prints canvas:nth-child(n+4) { display: none; }
+}
+@container shipment (width < 46px) {
+  .cart-prints canvas:nth-child(n+3) { display: none; }
+}
+
+/* On phones the name sits above the count and total, leaving the rest of
+   the rail for the actual 3D prints, sales rate and draggable source. */
+@media (max-width: 530px) {
+  .sale-register .cart-summary, #shred:not([hidden]) ~ .sale-register .cart-summary {
+    display: grid;
+    grid-template-columns: max-content 56px minmax(0, 1fr) 7px;
+    grid-template-rows: 14px 14px;
+    grid-template-areas: "shop shop prints arrow" "count price prints arrow";
+    gap: 0 3px;
+    padding: 0 5px;
+    align-content: center;
+  }
+  .cart-summary .shipment-company { grid-area: shop; width: auto; font-size: 13px; padding: 0; }
+  .cart-summary .cart-count { grid-area: count; gap: 2px; font-size: 14px; }
+  .cart-count::before { width: 13px; height: 13px; }
+  .cart-summary strong { grid-area: price; justify-self: end; font-size: 14px; }
+  .cart-summary .cart-prints { grid-area: prints; max-width: 100%; }
+  .cart-summary::after { grid-area: arrow; }
+}

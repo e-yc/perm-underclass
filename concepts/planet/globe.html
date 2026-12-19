@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Globe stages · Datacenter Clicker</title>
+  <link rel="stylesheet" href="standalone.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Globe stages</h1>
+    <span>Datacenter Clicker</span>
+  </header>
+  <!-- comparison start -->
+  <section id="earth-territories" aria-label="Globe progression">
+    <style>
+      #earth-territories { display:grid; gap:12px; min-width:0; }
+      #earth-territories .stage-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+      #earth-territories .view { aspect-ratio:7/5; border-radius:12px; overflow:hidden; display:grid; grid-template-columns:minmax(0,1fr); }
+      #earth-territories .view > * { grid-area:1/1; min-width:0; width:100%; height:100%; }
+      #earth-territories canvas { cursor:grab; touch-action:none; }
+      #earth-territories canvas:active { cursor:grabbing; }
+      #earth-territories .between { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center; }
+      #earth-territories .knobs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr)); gap:10px 26px; }
+      #earth-territories .interactions { display:grid; gap:12px; }
+      #earth-territories .weather { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+      #earth-territories .stage-name { font-weight:500; }
+    </style>
+    <div class="stage-row" role="group" aria-label="Territory">
+      <div class="viz-controls">
+        <button type="button" class="btn" data-stage="9" aria-pressed="true">USA</button>
+        <button type="button" class="btn" data-stage="10" data-preview="previews/stage-10.webp" aria-pressed="false">North America</button>
+      </div>
+      <div class="viz-controls">
+        <button type="button" class="btn" data-stage="11" data-preview="previews/stage-11.webp" aria-pressed="false">Continents</button>
+        <button type="button" class="btn" data-stage="12" data-preview="previews/stage-12.webp" aria-pressed="false">Oceans</button>
+        <button type="button" class="btn" data-stage="13" data-preview="previews/stage-13.webp" aria-pressed="false">Planet</button>
+      </div>
+    </div>
+    <div class="view">
+      <img src="previews/stage-9.webp" alt="Sunlit USA on Earth with the first servers in Ohio">
+      <canvas width="1008" height="720" role="img" aria-label="Earth with the contiguous USA highlighted" hidden></canvas>
+    </div>
+    <div class="between">
+      <div aria-live="polite">
+        <span class="text-muted tabular-nums" data-number>9 / 13</span>
+        &nbsp; <span class="stage-name">The United States</span>
+      </div>
+      <div data-live>
+        <div class="viz-controls" role="group" aria-label="Rotation and animation">
+          <button type="button" class="btn" data-turn="-1" aria-label="Rotate left">←</button>
+          <button type="button" class="btn" data-play>Pause</button>
+          <button type="button" class="btn" data-turn="1" aria-label="Rotate right">→</button>
+        </div>
+      </div>
+    </div>
+    <div data-live>
+      <div class="interactions">
+        <div class="knobs">
+          <div>
+            <div class="between">
+              <label class="form-label" for="territory-fill">Build progress</label>
+              <output class="tabular-nums" for="territory-fill">0%</output>
+            </div>
+            <input class="form-range" type="range" min="0" max="100" value="0" id="territory-fill">
+          </div>
+          <div>
+            <div class="between">
+              <label class="form-label" for="territory-fade">Surroundings</label>
+              <output class="tabular-nums" for="territory-fade">53%</output>
+            </div>
+            <input class="form-range" type="range" min="0" max="100" value="53" id="territory-fade">
+          </div>
+        </div>
+        <div class="weather" role="group" aria-label="Cloud style">
+          <span>Clouds</span>
+          <div class="viz-controls">
+            <button type="button" class="btn" data-cloud="2" aria-pressed="true">Fronts</button>
+            <button type="button" class="btn" data-cloud="3" aria-pressed="false">Wisps</button>
+          </div>
+          <div class="viz-controls">
+            <button type="button" class="btn" data-cloud="1" aria-pressed="false">Original</button>
+            <button type="button" class="btn" data-cloud="0" aria-pressed="false">Off</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="between text-muted text-small">
+      <span data-status>Drag to rotate</span>
+      <span>NASA Blue Marble · GEBCO · Natural Earth 1:50m</span>
+    </div>
+  </section>
+  <!-- comparison end -->
+  <footer>Earth and clouds adapted from Morgan McGuire’s planet shader. Terrain and ocean data from NASA Earth Observatory. Borders are illustrative.</footer>
+</main>
+<script src="earth-maps.js"></script>
+<script src="region-maps.js"></script>
+<script src="shaders.js"></script>
+<script src="fronts.js"></script>
+<script src="spotlight.js"></script>
+<script src="hardware.js"></script>
+<script src="pumps.js"></script>
+<script src="territories.js"></script>
+<script src="engine.js"></script>
+<script src="globe.js"></script>
+</body>
+</html>

@@ -4,11 +4,9 @@
 // with its pixels moved about: the busiest part of it (a face, a lock, a seal) stamped on again
 // somewhere else, a band of it stretched, a colour swapped for the wrong one, the whole thing leaning,
 // sliced or melting. All of that happens on the picture's own 64-pixel grid, so a copy is still pixel art.
-// A printer that has been given several things makes copies of what those things are together. For any two
-// things there is (or should be) a drawing of the two of them as one object, in hybrids.js: the cassette whose
-// label is the baseball card. Where nobody has drawn one, the two are simply stuck together in a clump. A copy
-// from a printer with more than two things is of two of them. And what is on such a printer's screen is its
-// amalgam: the hybrid of its two things, or all of them (the last few, anyway) in one clump.
+// Each pair has a dedicated drawing in assets/editions. The original drawings
+// in hybrids.js can stand in if an illustration is unavailable. A larger
+// model keeps its latest bonus on screen and can print its earlier pairs.
 // No two copies are alike: each is made from its own random seed.
 
 const Art = (() => {
@@ -25,7 +23,7 @@ const Art = (() => {
   // ----- a picture, unpacked -----
   // idx: one number a pixel, 0 for see-through and otherwise a colour of rgb, counting from 1. box: where it is not see-through.
   const NAMES = Object.keys(SPRITES), grids = {};
-  const drawn = () => (typeof HYBRIDS !== "undefined" ? HYBRIDS : null); // the hybrids, once they have arrived (they are loaded after everything else)
+  const drawn = () => (typeof HYBRIDS !== "undefined" ? HYBRIDS : null);
   function gridFrom(idx, rgb) {
     const count = rgb.map(() => 0), box = { x0: N, y0: N, x1: 0, y1: 0 };
     for (let i = 0; i < N * N; i++) {
@@ -43,6 +41,15 @@ const Art = (() => {
   function gridOf(art) {
     if (typeof art !== "string" || !art) art = NAMES[0]; // (nothing: the first thing there is, as it always was)
     if (grids[art]) return grids[art];
+    const print = editions[art];
+    if (print) {
+      if (!print.image.naturalWidth) {
+        // Refresh only if a view actually used a stand-in during loading.
+        print.image.onload ||= () => window.dispatchEvent(new Event("editions"));
+        return gridOf(pair(...print.arts));
+      }
+      return (grids[art] = readPrint(print));
+    }
     if (art.includes("&")) return (grids[art] = clump(art.split("&")));
     const s = SPRITES[art] || (drawn() && drawn()[art]) || SPRITES[NAMES[0]], idx = new Uint8Array(N * N);
     for (let i = 0; i < N * N; i++) idx[i] = s.px[i] === "." ? 0 : KEY.indexOf(s.px[i]) + 1;
@@ -179,11 +186,12 @@ const Art = (() => {
     const two = place(a) <= place(b) ? [a, b] : [b, a];
     return drawn() && drawn()[two.join("+")] ? two.join("+") : two.join("&");
   }
-  // What a printer that has been given all of these has on its screen: the thing itself, or its two things as one, or
-  // the last five of them in a clump.
+  // Without a match, preview the same first and newest sources as blendQuote.
   function amalgam(arts) {
     const u = [...new Set(arts)].filter((a) => SPRITES[a]);
-    return u.length < 2 ? u[0] || arts[0] : u.length === 2 ? pair(u[0], u[1]) : u.slice(-5).join("&");
+    if (u.length < 2) return u[0] || arts[0];
+    const a = u[0], b = u.at(-1);
+    return TRAINING_PRINTS.get(pairKey(a, b))?.art || b;
   }
   // The pixels and colours of copy number `copy` of a picture. Kept light on purpose: it has to stay readable as what it was.
   // mixed: it is already two things in one, which is joke enough, so less is done to it.
@@ -212,17 +220,66 @@ const Art = (() => {
     if (tiny) return !!img;
     tiny = document.createElement("canvas");
     tiny.width = tiny.height = N;
-    tinyX = tiny.getContext && tiny.getContext("2d");
+    tinyX = tiny.getContext && tiny.getContext("2d", { willReadFrequently: true });
     img = tinyX && tinyX.createImageData ? tinyX.createImageData(N, N) : null;
     return !!img;
   }
-  function draw(canvas, art, copy = 0, mix) {
-    canvas.width = canvas.height = W;
+  // Each print has the same key on the scanner, in a blend and at checkout.
+  // The sprite sheets share one layout, eight pictures across.
+  const editions = {};
+  if (typeof Image !== "undefined") {
+    const sheets = new Map();
+    // All pairs now have a sheet. Only fetch the original 1 MB collection
+    // if a missing sheet leaves a gap.
+    let fallbackRequested = false;
+    function originalDrawings() {
+      if (fallbackRequested || drawn()) return;
+      fallbackRequested = true;
+      const script = document.createElement("script");
+      script.src = "js/hybrids.js";
+      document.head.append(script);
+    }
+    for (const result of PRINT_BY_ART.values()) {
+      const file = result.edition || result.pack || "discoveries";
+      if (!sheets.has(file)) {
+        const image = new Image();
+        image.onerror = originalDrawings;
+        image.src = "assets/editions/" + file + ".png";
+        sheets.set(file, image);
+      }
+      const arts = result.art === "vault" ? ["diary", "album"] : result.parents;
+      editions[result.art] = { image: sheets.get(file), arts, tile: result.tile ?? 0 };
+    }
+    for (const [key, result] of DISCOVERIES) editions[result.art].arts = key.split("+");
+  }
+  // Decode a tile once into the same palette grid as any source. This
+  // keeps the printer's stretch, colour errors and other mutations intact.
+  function readPrint({ image, tile }) {
+    tinyX.clearRect(0, 0, N, N);
+    tinyX.drawImage(image, tile % 8 * N, Math.floor(tile / 8) * N, N, N, 0, 0, N, N);
+    const pixels = tinyX.getImageData(0, 0, N, N).data;
+    const idx = new Uint8Array(N * N), rgb = [], inks = new Map();
+    for (let i = 0; i < idx.length; i++) {
+      const k = i * 4;
+      if (!pixels[k + 3]) continue;
+      const key = pixels[k] << 16 | pixels[k + 1] << 8 | pixels[k + 2];
+      if (!inks.has(key)) inks.set(key, rgb.push([pixels[k], pixels[k + 1], pixels[k + 2]]));
+      idx[i] = inks.get(key);
+    }
+    return gridFrom(idx, rgb);
+  }
+  // The miniature and its receipt must choose the same partner in a multi-input printer.
+  function copySubject(art, copy, mix) {
+    const others = copy && mix ? mix.filter((m) => m !== art && SPRITES[m]) : [];
+    return others.length ? amalgam([art, others[(Math.imul(copy | 0, 40503) >>> 0) % others.length]]) : art;
+  }
+  function draw(canvas, art, copy = 0, mix, size = W) {
+    canvas.width = canvas.height = size;
     const out = canvas.getContext && canvas.getContext("2d");
     if (!out || !out.drawImage || !small()) return canvas; // nowhere to draw
-    const others = copy && mix ? mix.filter((m) => m !== art && SPRITES[m]) : [];
-    const g = gridOf(others.length ? pair(art, others[(Math.imul(copy | 0, 40503) >>> 0) % others.length]) : art);
-    const it = copy ? wrongly(g, copy, others.length > 0) : { a: g.idx, rgb: g.rgb }, d = img.data;
+    const subject = copySubject(art, copy, mix);
+    const g = gridOf(subject);
+    const it = copy ? wrongly(g, copy, subject !== art) : { a: g.idx, rgb: g.rgb }, d = img.data;
     for (let i = 0; i < N * N; i++) {
       const c = it.a[i], o = i * 4;
       if (!c) { d[o + 3] = 0; continue; }
@@ -231,13 +288,13 @@ const Art = (() => {
     }
     tinyX.putImageData(img, 0, 0);
     out.imageSmoothingEnabled = false; // each pixel of it a clean square
-    out.drawImage(tiny, 0, 0, W, W);
+    out.drawImage(tiny, 0, 0, size, size);
     return canvas;
   }
   // a new canvas element showing it, px wide on the page
-  function make(art, copy, px, mix) {
+  function make(art, copy, px, mix, size = W) {
     const c = document.createElement("canvas");
-    draw(c, art, copy, mix);
+    draw(c, art, copy, mix, size);
     if (c.style) { c.style.width = c.style.height = px + "px"; }
     return c;
   }
@@ -269,13 +326,13 @@ const Art = (() => {
     c.drawImage(tiny, 0, 0, W, W);
   }
   let spare = null;
-  function modify(canvas, ids, seed0) {
+  function modify(canvas, ids, seed0, decal = false) {
     const c = canvas.getContext && canvas.getContext("2d");
     if (!c || !c.drawImage) return canvas;
     const N = canvas.width;
     let sd = (seed0 >>> 0) || 1;
     const r = (a = 0, b = 1) => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return a + (b - a) * (sd / 4294967296); };
-    const inside = (fn) => { c.save(); c.globalCompositeOperation = "source-atop"; fn(); c.restore(); }; // only where it already is
+    const inside = (fn) => { c.save(); c.globalCompositeOperation = decal ? "source-over" : "source-atop"; fn(); c.restore(); }; // only where it already is
     const blob = (px, py, rad, fill) => { c.fillStyle = fill; c.beginPath(); c.arc(px, py, rad, 0, 6.2832); c.fill(); };
     for (const id of ids) {
       if (id === "flipped") { // upside down
@@ -385,8 +442,8 @@ const Art = (() => {
         }
       });
     }
-    if (N === W) snap(c);
+    if (N === W && !decal) snap(c);
     return canvas;
   }
-  return { draw, make, modify, amalgam, kinds: Object.keys(SPRITES) };
+  return { draw, make, modify, amalgam, copySubject, kinds: Object.keys(SPRITES) };
 })();

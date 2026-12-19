@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chip shop · Datacenter Clicker</title>
+<link rel="stylesheet" href="panels.css?v=printer-speed">
+<style>
+@font-face{font-family:"Big Shoulders";src:url(../../vendor/fonts/big-shoulders.woff2);font-weight:100 900;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url(../../vendor/fonts/instrument-sans.woff2);font-weight:400 700;font-stretch:75% 100%;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:#e3ecee;color:#15171a;font:500 14px/1.3 "Instrument Sans",sans-serif}
+button,a{cursor:pointer;touch-action:manipulation}
+main{width:min(716px,100% - 28px);margin:clamp(12px,3vh,38px) auto 20px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+h1,h2,p{margin:0}
+h1{font:850 34px/1.1 "Big Shoulders",sans-serif}
+p{color:#38474e;font-size:13px;margin-top:5px;text-wrap:pretty}
+#meter{border-radius:8px;background:#15171a;display:flex;align-items:center;gap:12px;padding:7px 10px;color:#fff9ee}
+#meter span{font:730 19px/1 "Big Shoulders",sans-serif;font-variant-numeric:tabular-nums}
+#rate{color:#60e89a}
+#meter button{border:0;background:#343d43;border-radius:4px;padding:6px 8px;color:#fff;font:650 12px "Instrument Sans",sans-serif}
+#grid{margin-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 38px}
+article{display:grid;gap:5px;align-content:start;border-top:1px solid #b9c8cb;padding-top:5px}
+h2{font:740 17px/1.2 "Big Shoulders",sans-serif;display:flex;align-items:center;gap:8px}
+h2 span{font-size:14px;color:#556269;font-weight:700;font-variant-numeric:tabular-nums}
+h2 a{font:650 12px/1.2 "Instrument Sans",sans-serif;color:#354d50;margin-left:auto;padding:4px 0;text-decoration:none}
+h2 a:hover{text-decoration:underline;color:#096437}
+#grid .cp-offer{max-width:300px;justify-self:center}
+button:focus-visible,a:focus-visible{outline:3px solid #ad5900;outline-offset:2px}
+@media(min-width:680px){article{padding-inline:calc((100% - 300px) / 2)}}
+@media(max-width:679px){main{width:min(334px,100% - 24px)}#grid{grid-template-columns:1fr}h2 a,#meter button{padding-block:12px}#meter{width:100%;justify-content:space-between}article{gap:1px}h2{max-width:300px;width:100%;margin:auto}}
+@media(prefers-reduced-motion:no-preference){.bought #rate{animation:blink .42s ease-out}@keyframes blink{from{color:#fff;transform:scale(1.12)}}}
+</style>
+</head>
+<body>
+<main>
+ <header>
+  <h1>Chip upgrades</h1>
+  <div id="meter"><span id="owned"></span><span id="rate" aria-live="polite"></span><button id="reset" type="button">Reset</button></div>
+ </header>
+ <p>Buy from any row to update all ten. Open a design in the bedroom to see the printers speed up.</p>
+ <div id="grid"></div>
+</main>
+<script type="module">
+import { names, bedroom, paintOffer } from "./chip-offers.js?v=printer-speed";
+let count = 12;
+const grid = document.getElementById("grid"), meter = document.getElementById("meter");
+const all = names.map((name,i)=>{
+  const slot=document.createElement("article"), title=document.createElement("h2"), n=document.createElement("span");
+  const link=document.createElement("a"), buy=document.createElement("button");
+  n.textContent=String(i+1).padStart(2,"0");
+  link.textContent="In game ↗";
+  link.setAttribute("aria-label","Try "+name+" in the bedroom");
+  title.append(n,name,link);
+  buy.type="button";
+  buy.addEventListener("click",()=>render(count+bedroom(count).n));
+  slot.append(title,buy);
+  grid.append(slot);
+  return {buy,link};
+});
+function render(g){
+  count=g;
+  const q=bedroom(g);
+  document.getElementById("owned").textContent=g+" chips";
+  document.getElementById("rate").textContent=q.before+"/s";
+  meter.classList.remove("bought");
+  void meter.offsetWidth;
+  meter.classList.add("bought");
+  all.forEach(({buy,link},i)=>{
+    paintOffer(buy,i+1,q);
+    link.href="../../?stage=1&still&fill="+q.fill+"&chipPanel="+(i+1);
+  });
+}
+document.getElementById("reset").addEventListener("click",()=>render(12));
+render(count);
+</script>
+</body></html>

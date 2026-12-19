@@ -34,13 +34,14 @@ const turned = (g, c, sx, sy, sz, x, y, z, r, o) => Object.assign({ g, c, s: [sx
 const hoop = (g, c, d, x, y, z, r, o) => turned(g, c, d, d, d, x, y, z, r || [0, 0, 0], o); // a ring or a donut, d across, lying flat
 const spinner = (g, c, sx, sy, sz, x, y, z, spin, o) => Object.assign({ g, c, s: [sx, sy, sz], p: [x, y, z], spin }, o);
 const pipe = (c, a, b, t, o) => Object.assign({ g: "cyl", c, a, b, t }, o);
-// a run of pipe through some points, with a knuckle at each bend
-const hose = (c, pts, t, o) => {
+// Most intakes are drawn from the pump out to the water, against the flow.
+// A tap or a drilling rig delivers water in the order its parts are drawn.
+const hose = (c, pts, t, intake = -1) => {
   const out = [];
   pts.forEach((p, k) => {
     if (!k) return;
-    out.push(pipe(c, pts[k - 1], p, t, o));
-    if (k < pts.length - 1) out.push(Object.assign({ g: "ball", c, s: [t, t, t], p }, o));
+    out.push(pipe(c, pts[k - 1], p, t, { intake }));
+    if (k < pts.length - 1) out.push({ g: "ball", c, s: [t, t, t], p });
   });
   return out;
 };
@@ -320,7 +321,7 @@ export const WATER_WORKS = [
   ({ wx, wy, t }) => {
     const out = [box("#4f7a55", 0.9, 0.36, 0.56, -0.25, 0, 0.3), box("#6d9a72", 0.94, 0.05, 0.6, -0.25, 0.36, 0.3),
       cyl(GLASS, 0.5, 1, -0.3, 0, -0.35), cyl(WATER, 0.42, 0.96, -0.3, 0.02, -0.35, { lvl: "y" }),
-      pipe(WHITE, [-0.72, 0.5, 0.3], [0.5, 0.5, 0.3], 0.12),
+      pipe(WHITE, [-0.72, 0.5, 0.3], [0.5, 0.5, 0.3], 0.12, { intake: -1 }),
       ...hose(HOSE, [[0.5, 0.5, 0.3], [0.72, 0.3, 0.2], [wx - 0.15, wy + 0.3, 0], [wx, wy - 0.15, 0]], 0.14),
       pipe(MAIN, [-0.7, 0.2, 0.3], t, 0.16, { dry: DRY })];
     for (const [x, ph] of [[-0.55, 0], [0.2, 1.1]]) {
@@ -384,8 +385,8 @@ export const WATER_WORKS = [
     const out = [cyl("#c9cdd0", 1, 0.12, x, -0.02, 0), cyl(GLASS, 0.36, 0.6, x - 0.36, 0.1, 0.3), cyl(WATER, 0.28, 0.57, x - 0.36, 0.11, 0.3, { lvl: "y" }),
       box(BLUE, 0.2, 0.2, 0.2, x + 0.34, 0.1, -0.2), box(LED, 0.1, 0.05, 0.1, x + 0.34, 0.3, -0.2),
       ball(WHITE, 0.32, x, y1 - 0.16, 0), pipe(STREAM, b, t, 0.14, { wet: 1 })];
-    for (let k = 0; k < n; k++) out.push(cyl(k % 2 ? WHITE : SIGNAL, 0.3, seg, x, -0.45 + k * seg, 0));
-    for (let k = 0; k < 3; k++) out.push(pipe(k % 2 ? SIGNAL : WHITE, lerp(a, b, k / 3), lerp(a, b, (k + 1) / 3), 0.3));
+    for (let k = 0; k < n; k++) out.push(cyl(k % 2 ? WHITE : SIGNAL, 0.3, seg, x, -0.45 + k * seg, 0, { intake: 1 }));
+    for (let k = 0; k < 3; k++) out.push(pipe(k % 2 ? SIGNAL : WHITE, lerp(a, b, k / 3), lerp(a, b, (k + 1) / 3), 0.3, { intake: 1 }));
     return out;
   },
 
@@ -405,7 +406,7 @@ export const WATER_WORKS = [
     cyl("#c9cdd0", 0.46, 0.4, 0, y, 0), cyl(GLASS, 0.5, 0.8, 0, y + 0.4, 0), cyl(WATER, 0.42, 0.78, 0, y + 0.41, 0, { lvl: "y" }), cyl("#c9cdd0", 0.46, 0.35, 0, y + 1.2, 0),
     box(STEEL, 0.62, 0.34, 0.62, 0, y + 1.55, 0), cyl(SIGNAL, 0.1, 0.26, 0, y + 1.89, 0),
     spinner("box", SIGNAL, 0.95, 0.1, 0.14, 0, y + 2.2, 0, [1, 1.2, 0]), spinner("box", SIGNAL, 0.95, 0.1, 0.14, 0, y + 2.2, 0, [1, 1.2, TURN]),
-    ...hose("#c9cdd0", [[0, y + 1.72, 0], [-0.95, y + 1.72, 0], [-0.95, y + 1.4, 0]], 0.3),
+    ...hose("#c9cdd0", [[0, y + 1.72, 0], [-0.95, y + 1.72, 0], [-0.95, y + 1.4, 0]], 0.3, 1),
     pipe(STREAM, [-0.95, y + 1.45, 0], t, 0.16, { wet: 1 }),
   ],
 
@@ -418,7 +419,7 @@ export const WATER_WORKS = [
       spinner("box", BLUE, 0.6, 0.22, 0.6, x, 0.5, 0, [1, 3, 0]),                                                 // the table that turns it
       box(STEEL, 0.46, 0.26, 0.46, x, top, 0), box(LED, 0.18, 0.13, 0.18, x, top + 0.26, 0),                      // the crown, and a light for aircraft
       cyl(GLASS, 0.8, 1.5, tx, 0.22, 0), cyl(WATER, 0.7, 1.46, tx, 0.24, 0, { lvl: "y" }), cyl(IRON, 0.84, 0.08, tx, 1.72, 0), // the tank
-      ...hose(MAIN, [[x + 0.1, 1.05, 0], [x + 0.5, 2.05, 0], [tx, 2.05, 0], [tx, 1.76, 0]], 0.13),                // up out of the hole and over into it
+      ...hose(MAIN, [[x + 0.1, 1.05, 0], [x + 0.5, 2.05, 0], [tx, 2.05, 0], [tx, 1.76, 0]], 0.13, 1),                // up out of the hole and over into it
       box(BLUE, 0.42, 0.36, 0.42, tx, 0.22, 0.5), box(LED, 0.2, 0.06, 0.2, tx, 0.58, 0.5),                        // the pump
       ...smoke("#d9d6cc", 0.4, x + 0.2, 0.3, 0.3, 0.8, 0.5, 2, 0),                                                // dust
       pipe(MAIN, [tx, 0.4, -0.45], t, 0.16, { dry: DRY })];

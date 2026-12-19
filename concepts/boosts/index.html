@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Machine boosts · Datacenter Clicker</title>
+<link rel="icon" href="data:,">
+<style>
+html {color-scheme:dark;background:#121416}
+body {margin:0;padding:clamp(10px,2.1vw,34px)}
+</style>
+<link rel="stylesheet" href="board.css">
+</head>
+<body>
+<div id="machine-board">
+  <header class="summary">
+    <div class="intro">
+      <h2>Machine boosts</h2>
+      <div class="subtitle">Your Bedroom · <span data-base></span> base</div>
+    </div>
+    <div class="boost-pads" role="group" aria-label="Boost all ten examples together"></div>
+    <div class="playback">
+      <button class="simulate" type="button"><span></span><b></b></button>
+    </div>
+    <div class="income"><strong data-rate></strong><span><b data-extra></b> from boosts</span></div>
+  </header>
+  <div class="board-grid" aria-label="Machine income designs"></div>
+  <div class="sr-result" role="status" aria-live="polite"></div>
+</div>
+<script src="board.js"></script>
+</body>
+</html>

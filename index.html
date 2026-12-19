@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-buy="chips">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Intelligence Clicker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Datacenter Clicker</title>
 <meta name="description" content="Feed everything you can find to a very thirsty AI, sell its terrible copies to the internet, and turn your mom's house and eventually the entire planet into its data center. A free incremental game.">
-<meta property="og:title" content="Intelligence Clicker">
+<meta property="og:title" content="Datacenter Clicker">
 <meta property="og:description" content="Turn your laptop, your mom's house, and eventually the whole planet into a data center for a very thirsty AI.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://perm-underclass.com/">
@@ -13,22 +13,114 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315171a'/%3E%3Crect x='7' y='13' width='18' height='6' rx='1' fill='%23ffb347'/%3E%3C/svg%3E">
 <link rel="preload" href="vendor/fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=rookie-1">
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="alchemy.css">
+<link rel="stylesheet" href="js/system-lab/lab.css">
+<link rel="stylesheet" href="shop.css?v=rookie-1">
+<link rel="stylesheet" href="shipping.css?v=single-pad">
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
+<header class="ticker" aria-label="News and trading">
+  <span class="tick-live">
+    <svg viewBox="0 0 18 16" aria-hidden="true"><path d="M1 11h3V5H1zm5 3h3V2H6zm5-2h3V4h-3zm5-2h2V6h-2z"/></svg>
+    News
+  </span>
+  <div class="tick-clip">
+    <div class="tick-track" id="tickTrack"></div>
+    <div id="tickFlash" role="status" aria-atomic="true" hidden></div>
+  </div>
+  <button id="openAlchemy" class="desk-key hidden" type="button" aria-expanded="false" aria-controls="studio">
+    <svg viewBox="0 0 18 18" aria-hidden="true"><path id="comboIcon" d="M4 6v6m0-3h5c4 0 5-1 5-3M2 2h4v4H2zM2 12h4v4H2zM12 2h4v4h-4z"/></svg>
+    <span>Combos</span>
+  </button>
+  <button id="openMarkets" class="desk-key hidden" type="button" aria-expanded="false" aria-controls="studio">
+    <svg viewBox="0 0 18 18" aria-hidden="true"><path id="marketIcon" d="m1 14 5-6 3 3 7-8m-6 0h6v6"/></svg>
+    Market
+  </button>
+  <button id="menuBtn" class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu">
+    <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1 4h16M1 9h16M1 14h16"/></svg>
+    <span>Menu</span>
+  </button>
+</header>
 
 <main>
-  <!-- the money, what to feed it next, and the keys that buy machines -->
+  <!-- the money and what it comes in at, what to feed it next, and the keys that buy machines -->
   <section class="col" id="colMain">
     <div class="score">
       <div class="big" id="money">$0</div>
-      <div class="rate"><b id="rateNum"></b><span id="moneyRate">It has nothing to copy yet.</span></div>
-      <div class="streams" id="streams">
-        <span><b id="copiesNum"></b> <span id="copyUnit">copies a second</span> at <b id="priceNum"></b> each</span>
-        <span>Each click makes <b id="handRate"></b> <span id="handUnit">copies</span></span>
+      <div class="stats">
+        <span class="stat hidden" id="statSec"><b id="perSec">$0</b><span>per second</span></span>
+        <span class="stat" id="statClick"><b id="perClick">$1</b><span>per click</span></span>
       </div>
-      <div class="sub" id="promptRate"></div>
+      <template id="systemsLab">
+      <div id="boostIncome" class="hidden" role="group" aria-label="Free machine boosts and their extra income per second">
+        <button type="button" data-boost-source="chips">Chip<strong data-boost-gain="chips">+$0/s</strong></button>
+        <button type="button" data-boost-source="water">Water<strong data-boost-gain="water">+$0/s</strong></button>
+        <button type="button" data-boost-source="power">Power<strong data-boost-gain="power">+$0/s</strong></button>
+      </div>
+      <section id="infra" class="hidden" aria-label="Auto-clicker and boosts">
+        <div class="machine" id="rowGpu">
+          <button class="crew" type="button" data-crew="chips" aria-describedby="gpuNow gpuLimit gpuNote" aria-label="Tap the clickers to make more copies per click and per printer cycle">
+            <span class="room">
+              <canvas width="576" height="240" aria-hidden="true"></canvas>
+              <span class="face">
+                <b id="gpuCount"><span id="gpuNow"></span><span id="gpuLimit"></span></b>
+                <span class="cells"><i id="gpuBar"></i></span>
+                <small id="gpuNote"></small>
+              </span>
+            </span>
+            <span class="crew-label"><strong>Chips</strong><span></span></span>
+          </button>
+          <h2 class="buy-heading"><i class="buy-hand" aria-hidden="true"></i><strong>Auto-clicker</strong><span id="buyCount"></span></h2>
+          <div class="machine-keys">
+            <button id="gpuA" class="key" aria-describedby="buyCount" type="button"></button>
+            <button id="gpuMax" class="key" aria-describedby="buyCount" type="button"></button>
+          </div>
+        </div>
+        <div class="machine" id="rowPower">
+          <button class="crew" type="button" data-crew="power" aria-describedby="powerHave powerNote" aria-label="Tap the electricity crew to speed up printers">
+            <span class="room">
+              <canvas width="576" height="240" aria-hidden="true"></canvas>
+              <span class="face">
+                <b id="powerHave"></b>
+                <span class="cells"><i id="powerBar"></i></span>
+                <small id="powerNote"></small>
+              </span>
+            </span>
+            <span class="crew-label"><strong>Electricity</strong><span></span></span>
+          </button>
+          <div class="buy-heading"><span id="buy-power"></span></div>
+          <div class="machine-keys">
+            <button id="powerA" class="key" aria-describedby="shopWaterLabel" type="button"></button>
+          </div>
+        </div>
+        <div class="machine" id="rowWater">
+          <button class="crew" type="button" data-crew="water" aria-describedby="waterNote waterGain" aria-label="Tap the water crew to raise sale prices and speed up refills">
+            <span class="room">
+              <canvas width="576" height="240" aria-hidden="true"></canvas>
+              <span class="face">
+                <i id="waterBar" aria-hidden="true"></i>
+                <b id="waterNote"></b>
+                <small id="waterGain"></small>
+              </span>
+            </span>
+            <span class="crew-label"><strong>Water</strong><span></span></span>
+          </button>
+          <div class="buy-heading" id="shopWaterLabel"><span class="shop-water">Water</span><span id="buy-water"></span><span class="shop-water gauge"><i id="shopWaterBar"></i></span></div>
+          <div class="machine-keys">
+            <button id="waterRefill" class="key" aria-describedby="shopWaterLabel" type="button"></button>
+          </div>
+        </div>
+        <div id="shopSettings">
+          <label class="auto hidden" id="autoGpuWrap" title="Intern installs chips with 10% of new printer sales"><input type="checkbox" id="autoGpu" aria-label="Auto-install chips with 10% of printer sales">Auto<span>-buy</span></label>
+          <label class="auto hidden" id="autoPowerWrap" title="Bot overclocks whenever enough water is available"><input type="checkbox" id="autoPower" aria-label="Auto-overclock">Auto<span>-boost</span></label>
+          <label class="auto hidden" id="autoWaterWrap" title="Hose doubles passive refill speed"><input type="checkbox" id="autoWater" aria-label="Double refill speed">Hose</label>
+        </div>
+      </section>
       <div class="warn" id="effNote"></div>
+      </template>
     </div>
 
     <button id="feed" class="key" type="button">
@@ -36,117 +128,369 @@
       <span class="feed-sub" id="feedSub"></span>
     </button>
 
-    <!-- the loop: drag the next new thing into a PC on the line, and that PC starts making bad copies of it.
-         (Printers that could learn something better hold it out on a tag of their own: the scene makes those.) -->
-    <button class="feedcard tag" id="feedCard" type="button">
+    <!-- the loop: put the next new thing into a PC on the line, and that PC starts making bad copies of it -->
+    <div class="feedcard tag" id="feedCard" role="group" aria-labelledby="feedName">
       <span class="fc-art" id="feedArt"></span>
       <span class="fc-text"><b id="feedName"></b><em id="feedDesc"></em><span class="fc-fx" id="feedFx"></span></span>
-      <span class="fc-price" id="feedMeter"><span class="meter"><i id="feedBar"></i></span><span id="feedPrice"></span></span>
+      <select id="feedPC" aria-label="Choose a PC to train" aria-describedby="feedFx" hidden></select>
+      <button class="fc-price" id="feedMeter" type="button"><span class="meter"><i id="feedBar"></i></span><span id="feedPrice"></span></button>
       <span class="fc-fed" id="feedFed"></span>
       <span class="fc-smart"><b id="smartLine"></b> <span id="smartIs"></span></span>
-    </button>
-
-    <div class="panel" id="infra">
-      <div class="row" id="rowGpu">
-        <div class="read">
-          <span class="read-name" id="gpuName">GPUs</span>
-          <span class="read-val"><span id="gpuCount">0</span> of <span id="gpuCap">5</span></span>
-          <span class="meter"><i id="gpuBar"></i></span>
-        </div>
-        <div class="hint">GPUs make your printers print more copies. The more GPUs, the more copies.</div>
-        <div class="btns"><button id="gpuA" class="key" type="button"></button><button id="gpuMax" class="key" type="button"></button></div>
-        <label class="auto hidden" id="autoGpuWrap"><input type="checkbox" id="autoGpu"><span>Auto</span></label>
-      </div>
-
-      <div class="row sub hidden" id="rowPower">
-        <div class="read">
-          <span class="read-name">Power</span>
-          <span class="read-val"><span id="powerHave">0</span> of <span id="powerNeed">0</span> kW</span>
-          <span class="meter"><i id="powerBar"></i></span>
-        </div>
-        <div class="hint">A GPU with no power does nothing. Plugged into: <span id="powerSrc"></span>.</div>
-        <div class="btns"><button id="powerA" class="key" type="button"></button><button id="powerMax" class="key" type="button"></button></div>
-        <label class="auto hidden" id="autoPowerWrap"><input type="checkbox" id="autoPower"><span>Auto</span></label>
-      </div>
-
-      <div class="row sub hidden" id="rowWater">
-        <div class="read">
-          <span class="read-name">Water</span>
-          <span class="read-val" id="waterNote"></span>
-          <span class="meter water"><i id="waterBar"></i></span>
-        </div>
-        <div class="hint">GPUs run hot and water cools them. Run dry and they overheat. From: <span id="waterSrc"></span>.</div>
-        <div class="btns"><button id="waterRefill" class="key" type="button"></button></div>
-        <label class="auto hidden" id="autoWaterWrap"><input type="checkbox" id="autoWater"><span>Auto</span></label>
-      </div>
     </div>
+
   </section>
 
   <!-- the world, and under it the floor where the copies are made and sold -->
   <section class="col" id="colStage">
     <div class="viewport" id="viewport">
-      <canvas id="scene"></canvas>
-      <div class="world-hint" id="worldHint"></div>
+      <canvas id="scene" aria-label="Your laptop"></canvas>
+      <button type="button" id="flatDesk" aria-labelledby="feedTitle">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><use href="assets/stage-route.svg#stage-0"/></svg>
+      </button>
+      <div id="deskStory" class="hidden">
+        <div id="deskOrder" class="hidden">
+          <span id="deskCard"></span>
+          <div><b id="orderTitle"></b><span id="orderDetail"></span></div>
+          <button id="deskSale" type="button"></button>
+        </div>
+        <div id="deskNarration" role="status"></div>
+      </div>
+      <button type="button" id="shred" hidden>
+        <span id="shredRoute"><span id="shredSource"></span><span id="shredPC"></span></span><b id="shredPrice"></b>
+      </button>
+      <span id="pocketMoney" hidden aria-hidden="true"></span>
 
-      <div class="vp-top">
-        <div class="vp-name" id="stageName">Your Laptop</div>
-        <div class="dots" id="dots"></div>
-        <div class="vp-planet"><b id="planetPct">0%</b> of Earth converted</div>
+      <div class="vp-top" id="territory">
+        <button type="button" id="stageInfo" aria-expanded="false" aria-controls="stageRoute" disabled>
+          <span class="vp-name">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><use id="stageIcon"/></svg>
+            <span id="stageName">Your Laptop</span>
+          </span>
+          <span class="dots" id="dots" aria-hidden="true"></span>
+          <span class="vp-planet"><b id="planetPct">0%</b> of Earth converted</span>
+        </button>
+        <div id="stageRoute" hidden>
+          <div id="routeProgress">
+            <span class="route-stop">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><use id="routeFrom"/></svg>
+              <span id="routeHere"></span>
+            </span>
+            <div class="route-middle">
+              <span><b id="exPct"></b> of <strong id="routeCost"></strong></span>
+              <span class="route-track" aria-hidden="true"><i id="routeBar"></i></span>
+              <span id="routeLeft"></span>
+            </div>
+            <span class="route-stop">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><use id="routeTo"/></svg>
+              <span id="exTitle"></span>
+            </span>
+          </div>
+          <button type="button" id="expand" hidden>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><use id="takeoverIcon"/></svg>
+            <span class="offer-details">
+              <strong id="takeoverName"></strong>
+              <span id="exRoom">Chip limit <b id="limitNow"></b>
+                <svg viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <path d="M0 6h15M10 1l5 5-5 5"/>
+                </svg>
+                <b id="limitNext"></b>
+              </span>
+            </span>
+            <span class="offer-price">
+              <b id="exMoney"></b>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M1 8h13M8 2l6 6-6 6"/>
+              </svg>
+            </span>
+          </button>
+        </div>
       </div>
 
-      <div class="surge hidden" id="surge">
-        <div class="surge-name"><span id="surgeName"></span><b>Copies sell for ×100</b></div>
-        <div class="surge-lore" id="surgeLore"></div>
-        <div class="meter"><i id="surgeBar"></i></div>
-      </div>
+      <button type="button" id="stageEvent" hidden>
+        <span class="event-tag">
+          <strong id="eventAction"></strong>
+          <span id="eventReward"></span>
+          <span class="event-time"><i id="surgeBar"></i></span>
+        </span>
+      </button>
+      <span class="event-status" id="eventStatus" role="status"></span>
 
       <div class="takeover hidden" id="takeover">
         <div class="tk-small">Territory acquired</div>
         <div class="tk-name" id="tkName"></div>
         <div class="tk-mult" id="tkMult"></div>
-        <div class="tk-nums">Room for <b id="tkTo"></b> GPUs, up from <span id="tkFrom"></span></div>
+        <div class="tk-nums">Room for <b id="tkTo"></b> chips, up from <span id="tkFrom"></span></div>
       </div>
     </div>
+  </section>
 
-    <div class="ticker" aria-label="News ticker">
-      <span class="tick-live">Live</span>
-      <div class="tick-clip"><div class="tick-track" id="tickTrack"></div></div>
-      <button id="menuBtn" class="menu-btn" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
-    </div>
+  <!-- All upgrades share one scroll area. -->
+  <aside id="side">
+    <section class="ups hidden" id="colUp" aria-labelledby="upgradesTitle">
+      <h2 id="upgradesTitle">Upgrades</h2>
+      <div id="chipShop" class="proj hidden">
+        <span class="speed-heading">
+          <svg id="chipGlyph" width="22" height="22" viewBox="-2 -2 24 24" shape-rendering="crispEdges" aria-hidden="true">
+            <path fill="#eea63c" d="M0 5h20v2H0zm0 4h20v2H0zm0 4h20v2H0zM5 0h2v20H5zM9 0h2v20H9zm4 0h2v20h-2z"/>
+            <path fill="#0f3f35" d="M3 3h14v14H3z"/>
+            <path fill="#43da9d" d="M4 4h12v12H4z"/>
+            <path fill="#172639" d="M6 6h8v8H6z"/>
+            <path fill="#bfe9ee" d="M8 8h4v4H8z"/>
+          </svg>
+          <strong>Printer speed</strong><span id="chipOwned"></span>
+        </span>
+        <div class="chip-details"><span id="chipAction">Buy chips</span><span id="chipGain"></span></div>
+        <div id="chipAmounts" role="group" aria-label="Buy chips">
+          <button type="button" id="chipBuy"><strong></strong><span></span></button>
+          <button type="button"><strong></strong><span></span></button>
+          <button type="button"><strong></strong><span></span></button>
+          <button type="button"><strong></strong><span></span></button>
+          <button type="button" id="chipMax"><strong></strong><span></span></button>
+        </div>
+      </div>
+      <div id="utilityBuys" class="hidden">
+        <button type="button" id="electricityBuy" class="proj utility-buy">
+          <span class="speed-heading">
+            <svg width="20" height="20" viewBox="0 0 22 22" shape-rendering="crispEdges" aria-hidden="true">
+              <path fill="#ffc837" d="M10 2h6v2h-2v2h-2v2h6v2h-2v2h-2v2h-2v2h-2v2H8v2H6v-2h1v-2h1v-2h1v-2H4v-2h2V8h2V4h2z"/>
+              <path fill="#fff7ac" d="M11 3h3v1h-2v2h-2v3h5v1h-2v1h-2v2h-1v-3H7V9h1V7h1V5h2z"/>
+            </svg>
+            <strong>Electricity</strong><span id="electricityLevel"></span>
+          </span>
+          <span class="utility-effect">
+            <span>Chip speed</span><span class="utility-change" id="electricityChange"></span>
+          </span>
+          <span class="speed-bar"><span id="electricityRate"></span><strong id="electricityPrice"></strong></span>
+        </button>
+        <button type="button" id="waterBuy" class="proj utility-buy">
+          <span class="speed-heading">
+            <svg width="20" height="20" viewBox="0 0 22 22" shape-rendering="crispEdges" aria-hidden="true">
+              <path fill="#28aff9" d="M10 2h2v3h2v3h2v3h2v6h-2v2h-3v1H9v-1H6v-2H4v-6h2V8h2V5h2z"/>
+              <path fill="#70e6ff" d="M10 2h2v4h2v4h2v5h-2v2H8v-2H6v-5h2V8h2z"/>
+              <path fill="#eeffff" d="M9 9h2v2H9v3H7v-3h2z"/>
+            </svg>
+            <strong>Water cooling</strong><span id="waterLevel"></span>
+          </span>
+          <span class="utility-effect">
+            <span>Print price</span><span class="utility-change" id="waterChange"></span>
+          </span>
+          <span class="speed-bar"><span id="waterRate"></span><strong id="waterPrice"></strong></span>
+        </button>
+      </div>
+      <button type="button" id="firstPC" class="proj hidden">
+        <i class="pj-g"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 3h20v14H2zM8 21h8m-4 0v-4M6 7v3m12-3v3m-8 2h4"/></svg></i>
+        <b>Buy a PC</b><span class="cost"></span><span class="fx">Prints and sells 1 card per second</span>
+      </button>
+      <div id="projects"></div>
+    </section>
+    <section id="installed" aria-labelledby="installedTitle" hidden>
+      <h2 id="installedTitle">Installed</h2>
+      <div id="equipment"></div>
+    </section>
+  </aside>
 
-    <button id="expand" class="expand tag" type="button">
-      <span class="ex-kicker" id="exKicker">Next territory</span>
-      <span class="ex-title" id="exTitle"></span>
-      <span class="ex-desc" id="exDesc"></span>
-      <span class="req" id="reqMoney"><span class="meter"><i id="exMoneyBar"></i></span><b id="exMoney"></b></span>
+  <!-- Phone controls use the same shop, equipment and training form as desktop. -->
+  <nav id="phoneDock" aria-label="Production" hidden>
+    <button type="button" data-panel="chips" id="dockChips" aria-expanded="false" aria-controls="phoneSheet">
+      <svg viewBox="0 0 22 22" aria-hidden="true"><use href="#chipGlyph"/></svg>
+      <span>Chips<small id="dockCount"></small></span>
     </button>
-  </section>
-
-  <!-- research: what money buys apart from machines -->
-  <section class="col hidden" id="colResearch">
-    <button id="researchBtn" class="research-btn" type="button" aria-expanded="false" aria-controls="treeBox"><span>Research</span><b id="researchBadge"></b><i id="researchArrow"></i></button>
-    <h2>Research <small id="researchCount"></small></h2>
-    <div id="projects"></div>
-    <div class="treebox" id="treeBox"><div class="tree-scroll" id="treeScroll"><div class="tree" id="tree"></div></div></div>
-  </section>
+    <button type="button" data-panel="upgrades" id="dockUpgrades" aria-expanded="false" aria-controls="phoneSheet">
+      <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="#cc772b" d="M4 13h4V9h3V6h3v3h3v4h4v3h-5v6H9v-6H4z"/>
+        <path fill="#ffd54a" d="M3 12h3V9h3V6h2V3h2v3h3v3h3v3h2v2h-6v6H9v-6H3z"/>
+        <path fill="#fff3af" d="M11 5h2v3h-2zm-3 3h3v3H8zm-3 3h3v2H5zm5 3h2v5h-2z"/>
+      </svg>
+      <span>Upgrades<small id="dockReady"></small></span>
+    </button>
+    <button type="button" data-panel="train" id="dockTrain" aria-expanded="false" aria-controls="phoneSheet">
+      <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="#4275b8" d="M2 3h17v2h3v17H2z"/><path fill="#80c9ff" d="M2 2h16v2h2v15H2z"/>
+        <path fill="#142433" d="M6 2h11v7H6zM5 12h12v9H5z"/><path fill="#d1ebff" d="M12 3h3v5h-3zM6 13h10v6H6z"/>
+        <path fill="#4584ba" d="M7 14h8v1H7zm0 2h5v1H7z"/>
+      </svg>
+      <span>Train<small id="dockSource"></small></span>
+    </button>
+  </nav>
+  <div id="phoneLayer" hidden>
+    <div id="phoneShade"></div>
+    <section id="phoneSheet" role="dialog" aria-labelledby="phoneTitle">
+      <header>
+        <h2 id="phoneTitle"></h2>
+        <button id="phoneClose" type="button" aria-label="Close panel">
+          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+            <path d="M4 7l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          </svg>
+        </button>
+      </header>
+    </section>
+  </div>
 </main>
 
+<div id="modelSlip" class="model-slip" role="status" aria-live="polite" aria-atomic="true"></div>
+<aside id="printPreview" class="print-slip" role="tooltip" hidden>
+  <header class="slip-head">
+    <b id="printRarity"></b><span id="printMaker"></span>
+    <button id="printClose" class="tool" type="button" aria-label="Close print preview" title="Close (Esc)">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><path id="closeIcon" d="M3 3l12 12M3 15 15 3"/></svg>
+    </button>
+  </header>
+  <div class="print-stage">
+    <canvas width="480" height="320" aria-label="3D print" aria-describedby="printHelp"></canvas>
+  </div>
+  <strong id="printName"></strong>
+  <ul id="printModifiers" aria-label="Modifiers"></ul>
+  <footer>
+    <span class="print-pin">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M9 0h3v2h2v2h2v3h-3v2h-2v4H9v-2H7V9H5V7H3V5h4V3h2zM5 10h2v2H5v2H3v2H0v-2h2v-2h3z"/>
+        <path fill="var(--amber)" d="M10 3h2v2h1v1h-2v2H9v1H8V8H7V7h1V5h2z"/>
+      </svg><span>Click to pin</span>
+    </span>
+    <span class="print-value">Sale value <b id="printPrice"></b></span>
+  </footer>
+  <div class="print-tools">
+    <span id="printHelp">Drag to rotate</span>
+    <div class="print-zoom">
+      <button type="button" class="tool" id="printOut" aria-label="Zoom out">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h12"/></svg>
+      </button>
+      <output id="printZoom" aria-label="Zoom">100%</output>
+      <button type="button" class="tool" id="printIn" aria-label="Zoom in">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h12M9 3v12"/></svg>
+      </button>
+    </div>
+    <button type="button" class="tool" id="printReset" title="Reset view (Home)">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 2v5h5M2 7a7 7 0 1 1 1 6"/></svg>Reset
+    </button>
+  </div>
+</aside>
+
+<aside class="studio" id="studio" hidden aria-labelledby="studioTitle">
+  <div class="studio-top">
+    <h2 id="studioTitle">Combos</h2>
+    <span id="labCount"></span>
+    <b id="deskCash"></b>
+    <button type="button" id="studioClose" class="tool" aria-label="Close">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><use href="#closeIcon"/></svg>
+    </button>
+  </div>
+  <section id="studio-alchemy" class="desk-page" hidden>
+    <div class="lab-shelf">
+      <input id="labSearch" type="search" placeholder="Find an item" aria-label="Search trained sources and discoveries" aria-controls="labLibrary">
+      <button type="button" class="tool" id="labPrev" aria-label="Previous items">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M12 3 6 9l6 6"/></svg>
+      </button>
+      <div id="labLibrary" role="group" aria-label="Trained sources and discoveries"></div>
+      <button type="button" class="tool" id="labNext" aria-label="More items">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="m6 3 6 6-6 6"/></svg>
+      </button>
+    </div>
+    <div class="lab-main">
+      <div id="labRoom" class="print-slip">
+        <div class="lab-badges slip-head">
+          <b id="labQuality"></b>
+          <span id="labDrag" hidden title="Drag to rotate">
+            <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M7 3C0 4 0 10 7 11l4 1m-3-4 3 4-4 3m8-12c7 1 7 7 0 8"/></svg>
+          </span>
+        </div>
+        <div id="labProgress" hidden><b>Combining</b><button id="labSkip" class="tool" type="button" aria-label="Skip animation">Skip</button></div>
+        <div class="lab-stage">
+          <div id="labFallback"></div>
+          <canvas id="labView" aria-label="3D preview, drag to rotate"></canvas>
+        </div>
+        <div id="labPair" hidden></div>
+        <div id="labDetails">
+          <div aria-live="polite" aria-atomic="true">
+            <h2 id="labName" tabindex="-1"></h2>
+            <div id="labFacts" hidden>
+              <b id="labRarity"></b>
+              <b id="labFinish"></b>
+              <span><strong id="labValue"></strong> / copy</span>
+            </div>
+          </div>
+          <div id="labOrigin"></div>
+          <div id="labLoad" hidden>
+            <div>
+              <select id="labPC" aria-label="Choose a PC"></select>
+              <button type="button" class="desk-action" id="labInstall">Load on PC</button>
+            </div>
+            <small id="labGain" role="status"></small>
+          </div>
+        </div>
+      </div>
+      <div id="labBranches" role="group" aria-label="Combo tree">
+        <div id="labHistory"></div>
+        <div class="lab-root">
+          <div id="labCurrent"></div>
+          <label>Show results <input type="checkbox" class="switch" id="labResults" checked></label>
+        </div>
+        <div id="labOutcomes"></div>
+      </div>
+    </div>
+  </section>
+  <section id="studio-market" class="desk-page" hidden>
+    <div class="exchange">
+      <div class="watchlist">
+        <div id="listings" role="group" aria-label="Stocks"></div>
+        <div id="marketTop" aria-label="Your portfolio">
+          <div>Portfolio<b id="marketValue"></b></div>
+          <div>Unrealized<b id="marketGain"></b></div>
+          <div>Realized<b id="marketRealized"></b></div>
+          <div>Dividends<b id="marketPaid"></b></div>
+        </div>
+      </div>
+      <div id="security">
+        <div class="quote">
+          <h2 id="company"></h2>
+          <strong id="price"></strong>
+          <span id="change" title="Change since last quote"></span>
+        </div>
+        <div class="chart">
+          <div id="marketPlot" tabindex="0" role="slider" aria-label="Price history" aria-valuemin="0">
+            <svg id="chart" viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="quoteShade" x1="0" x2="0" y1="0" y2="1">
+                <stop stop-color="currentColor" stop-opacity=".23"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/>
+              </linearGradient></defs>
+              <path id="quoteFill" fill="url(#quoteShade)"/>
+              <path id="quoteLine" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <i id="lastQuote"></i>
+            <span id="openingQuote" hidden>Opening quote</span>
+            <span id="quoteCursor" hidden><b></b></span>
+          </div>
+          <div class="quote-scale"><span id="highPrice"></span><span id="midPrice"></span><span id="lowPrice"></span></div>
+        </div>
+        <div class="chart-time"><span id="timeWindow"></span><span id="nextQuote"></span></div>
+        <p id="catalyst"><b id="marketSignal"></b><span id="marketStory"></span></p>
+        <div id="position">
+          <div>Shares<b id="held"></b></div>
+          <div>Avg. cost<b id="costBasis"></b></div>
+          <div>Open gain<b id="stockGain"></b></div>
+          <div><span id="rateLabel">Div. yield</span><b id="stockRate"></b></div>
+        </div>
+        <div class="fractions" id="fractions" role="group" aria-label="Trade size">
+          <button data-size="0">1 share</button><button data-size="0.1">10%</button><button data-size="0.5">50%</button><button data-size="1">Max</button>
+        </div>
+        <div class="trades">
+          <button id="buyStock" class="desk-action"><b>Buy</b><span id="buyCost"></span></button>
+          <button id="sellStock" class="desk-action"><b>Sell</b><span id="sellCost"></span></button>
+        </div>
+        <div id="tradeInfo" role="status"></div>
+      </div>
+    </div>
+  </section>
+</aside>
+
 <div class="menu hidden" id="menu">
-  <div class="menu-brand">Intelligence Clicker<small>perm-underclass.com</small></div>
+  <div class="menu-brand">Datacenter Clicker<small>perm-underclass.com</small></div>
   <div id="speedNote"></div>
-  <label class="menu-auto"><input type="checkbox" id="autoPlay"><span>Auto play <small>Unlimited money, and every upgrade buys itself.</small></span></label>
+  <label class="menu-auto"><input type="checkbox" class="switch" id="sound"><span>Sound</span></label>
+  <label id="internOption" class="menu-auto hidden"><input type="checkbox" class="switch" id="autoInstall"><span>Auto-buy chips <small>The intern spends up to 10% of new printer income on chips.</small></span></label>
+  <label class="menu-auto hidden" id="trainOption"><input type="checkbox" class="switch" id="autoTrain"><span>Auto-train <small>Collection is always free. After your first drop, enable this to pay for training automatically. It picks the biggest gain and buys a PC only if it pays more. Dragging pauses it.</small></span></label>
+  <label class="menu-auto"><input type="checkbox" class="switch" id="autoPlay"><span>Auto play <small>Unlimited money, and every upgrade buys itself.</small></span></label>
   <div id="saveNote"></div>
   <button id="reset" class="link" type="button">Wipe the save and start over</button>
-</div>
-
-<div class="overlay hidden" id="intro">
-  <div class="ending-box">
-    <p>Intelligence Clicker</p>
-    <p>They say superintelligence is coming, and whoever builds it first wins.</p>
-    <p>You have a laptop and zero dollars.</p>
-    <p>Those lab nerds have a head start, but they don't know your mom doesn't check the electric bill.</p>
-    <div class="btns"><button id="introGo" class="key" type="button">Start clicking</button></div>
-  </div>
 </div>
 
 <div class="overlay hidden" id="ending">
@@ -170,14 +514,25 @@
   </div>
 </div>
 
-<div class="tip hidden" id="tip"></div>
+<!-- a hand and a few words that point at the next thing worth doing, one thing at a time -->
+<div class="coach hidden" id="coach"><i class="coach-hand"></i><span class="coach-pill" id="coachText"></span></div>
+<!-- what an upgrade is, while the pointer is on it or it has just been bought -->
+<div class="note hidden" id="note"></div>
+<div id="equipmentTip" role="tooltip" hidden></div>
 
-<script src="js/data.js"></script>
+<script src="js/data.js?v=rookie-1"></script>
+<script src="js/recipes.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/art.js"></script>
-<script src="js/game.js"></script>
-<script src="js/ui.js"></script>
-<script type="module" src="js/scene.js"></script>
-<script src="js/hybrids.js" async></script>
+<script src="js/exchange.js?v=rookie-1"></script>
+<script src="js/game.js?v=rookie-1"></script>
+<script src="js/alchemy.js"></script>
+<script src="js/alchemy-ui.js"></script>
+<script src="js/studio.js?v=rookie-1"></script>
+<script src="js/crew-screens.js"></script>
+<script src="js/crews.js"></script>
+<script src="js/mobile.js"></script>
+<script src="js/ui.js?v=phone-1"></script>
+<script type="module" src="js/scene.js?v=phone-1"></script>
 </body>
 </html>

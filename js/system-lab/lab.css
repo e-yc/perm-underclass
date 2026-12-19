@@ -1,0 +1,185 @@
+@import "./purchases.css";
+@import "./boost-tags.css";
+/* A disposable comparison bar uses the news ticker's space. */
+.ticker:has(#system-tests) .tick-live { display:none; }
+#system-tests {display:flex;align-items:stretch;flex-shrink:0;}
+#system-tests strong {align-self:center; font:800 14px/1 var(--display);color:#ffc05c;text-transform:uppercase;letter-spacing:.06em;margin:0 14px}
+#system-tests button {padding:0 13px;gap:6px; font-size:16px;color:#c8cdd0}
+#system-tests button span {font:750 11px var(--text);opacity:.72}
+#system-tests [aria-pressed="true"] {color:var(--amber);box-shadow:inset 0 -3px var(--amber)}
+#system-tests label {display:grid;align-items:center;background:var(--key);padding:0 8px;margin:4px 2px 4px 9px;border-radius:var(--control-radius)}
+#system-tests select {width:140px;background:transparent;color:#fffbef;border:none;cursor:pointer;font:700 15px var(--display);color-scheme:dark}
+#system-tests small {display:none;align-self:center;color:#d6dbdb;font:600 12px var(--text);margin:0 16px}
+#system-tests button:last-of-type {font:700 21px/1 var(--text);box-shadow:none;padding-inline:8px}
+@media(min-width:1421px) {
+  #system-tests small {display:block}
+  .ticker:has(#system-tests) .tick-clip {visibility:hidden}
+}
+@media(max-width:1050px) {
+  #system-tests strong {display:none}
+  #system-tests button {padding-inline:9px}
+}
+@media(max-width:780px) {
+  .ticker:has(#system-tests) .desk-key,.ticker:has(#system-tests) .tick-clip {display:none}
+  #system-tests {flex:1; min-width:0}
+  #system-tests label {flex:1;min-width:45px;margin-left:2px;padding-inline:3px}
+  #system-tests select {width:100%;min-width:0;font-size:14px}
+  #system-tests button {font-size:14px;padding-inline:7px}
+  #system-tests button span {display:none}
+  .ticker:has(#system-tests) .menu-btn {padding-inline:7px}
+}
+@media(max-width:375px) {
+  #system-tests button {padding-inline:5px}
+  #system-tests button:last-of-type {padding-inline:4px}
+}
+#system-tests label.other-tests {display:none}
+@media(max-width:1100px) {
+  #system-tests [data-mode]:not([data-mode=shop],[data-mode=dock],[data-mode=wired]) {display:none}
+  #system-tests label.other-tests {display:grid;order:-1;flex:none;margin:4px 3px}
+  #system-tests label.other-tests select {width:62px}
+  #system-tests button span {display:none}
+}
+@media(max-width:440px) {
+  #system-tests label.other-tests select {width:49px}
+}
+@media(min-width:1101px) and (max-width:1280px) {
+  #system-tests button {padding-inline:8px}
+}
+html.quiet .ticker:has(#system-tests) {display:flex;top:0;left:0;right:0;border-radius:0;}
+html.quiet #system-tests {display:flex}
+html[data-in-world]:not([data-buy])[data-layout="classic"] #viewport.viewport {height:min(76svh,100svh - 145px); min-height:445px;max-height:780px}
+#world-systems {position:absolute;inset:0;z-index:2;pointer-events:none;user-select:none}
+html.carrying #world-systems,html.carrying[data-in-world] #infra {visibility:hidden}
+[data-system=power],[data-lead=power],[data-boost-source=power] {--tint:#ffc153}
+[data-system=chips],[data-lead=chips],[data-boost-source=chips] {--tint:#5bec9d}
+[data-system=water],[data-lead=water],[data-boost-source=water] {--tint:#68ceff}
+.site-lead {position:absolute;top:-1px;left:0;height:3px;transform-origin:left center;background:var(--tint);box-shadow:0 0 0 1px #101822ce;border-radius:3px}
+.site-lead::before {content:"";position:absolute;left:-4px;top:-3px;width:9px;height:9px;box-sizing:border-box;border-radius:50%;background:var(--tint);border:2px solid #151a24}
+[data-system] {
+  position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;pointer-events:auto;
+  touch-action:manipulation;white-space:nowrap;text-align:center;isolation:isolate;-webkit-tap-highlight-color:transparent;
+  font:800 19px/1 var(--display);color:#15212a;
+}
+[data-system] > * {pointer-events:none}
+.tag-face {position:relative;display:flex;align-items:center;justify-content:center;gap:4px;min-width:78px;
+  padding:6px 10px 8px;background:var(--tint);border:2px solid var(--floor);border-radius:var(--control-radius);
+  transition:scale .1s;}
+.tag-face svg {fill:currentColor;width:19px;height:19px}
+.tag-face b {font-weight:850}
+.tag-face::after {content:"";position:absolute;bottom:2px;left:8%;width:84%;height:3px;border-radius:2px;
+  background:linear-gradient(90deg,currentColor var(--level),#0002 var(--level))}
+[data-system][aria-expanded=true] .tag-face {outline:2px solid #fff;outline-offset:1px}
+[data-system]:hover .tag-face {scale:1.06}
+[data-system]:active .tag-face {scale:.95}
+[data-system] em {position:absolute;top:-13px;color:#fff;background:#15212b;font:800 13px/1 var(--display);border-radius:3px;padding:3px 6px;box-shadow:0 0 0 1px var(--tint)}
+[data-system] em:empty,[data-system][aria-expanded=true] em {display:none}
+[data-in-world=flow] .tag-face {
+  width:90%;aspect-ratio:1;border-radius:50%;min-width:0;padding:0;gap:0;flex-direction:column;color:white;
+  background:radial-gradient(closest-side,#14222b 81%,transparent 83%),conic-gradient(var(--tint) var(--level),#374556 var(--level));
+}
+[data-in-world=flow] .tag-face svg {width:18px;height:18px;color:var(--tint)}
+[data-in-world=flow] .tag-face::after {display:none}
+[data-in-world=drones] [data-system] {align-items:flex-end}
+[data-in-world=drones] .tag-face {background:#12202a;border-color:var(--tint);color:var(--tint);padding:3px 7px 6px;min-width:0;box-shadow:0 2px 3px #0a151b70;font-size:16px;}
+[data-in-world=drones] .tag-face svg {width:14px;height:14px}
+[data-in-world=drones] .tag-face::after {height:2px}
+@media(max-width:700px) {
+  [data-system] {font-size:16px}
+  .tag-face {min-width:66px;gap:2px;padding:6px 6px 8px}
+  .tag-face svg {width:16px;height:16px}
+  [data-in-world=flow] .tag-face svg {width:15px;height:15px}
+  [data-in-world=flow] .tag-face b {font-size:14px}
+  [data-in-world=drones] .tag-face {font-size:15px}
+}
+/* The existing machine takes up no floor space. Only the active
+   machine's real upgrade and automation controls are displayed. */
+html[data-in-world] #viewport #infra {
+  display:block;position:absolute;inset:0 auto auto 0;width:0;height:0;padding:0;margin:0;background:none;pointer-events:none;
+}
+html[data-in-world] #viewport #infra .machine {display:none;position:absolute;left:0;top:0;height:100px;pointer-events:auto;
+  background:var(--key);color:var(--paper);border:2px solid var(--light);border-radius:8px;box-shadow:0 5px 14px #0003}
+html[data-in-world] #viewport #infra .engaged {display:block}
+html[data-in-world] #infra .machine::before,html[data-in-world] #infra .crew {display:none}
+#system-panel {padding:5px 9px}
+#system-panel header {display:flex;gap:7px;align-items:center;font:800 18px/1 var(--display);color:var(--light)}
+#system-panel header span {font:750 13px/1 var(--display);color:#fff}
+#system-panel header button {margin-left:auto;font:550 22px/25px var(--text);width:26px;text-align:center;color:var(--chalk);border-radius:var(--control-radius)}
+#system-panel header button:hover {background:var(--key-hover)}
+#system-panel .readings {font:700 13px/1.25 var(--text);color:#deebe9}
+html[data-in-world] #viewport #infra .machine-keys {inset:auto 6px 8px;height:36px}
+html[data-in-world] #viewport #infra .auto {width:34px;inset:auto auto 7px 6px;height:37px}
+html[data-in-world] #viewport #infra .machine:has(.auto:not(.hidden)) .machine-keys {left:45px}
+html[data-in-world] #viewport #infra .key {font-size:16px}
+html[data-in-world] #viewport #infra .k-cost {font-size:12px}
+html[data-in-world] #infra .machine-gain {top:0;font-size:17px}
+.swipe-trail {
+  position:fixed;pointer-events:none;transform-origin:left;height:3px;
+  background:linear-gradient(90deg,transparent,#fff);box-shadow:0 0 6px #ffda70;border-radius:4px;
+}
+.tag-face svg {flex:none}
+[data-in-world=sites] .tag-face {padding-inline:6px}
+[data-in-world=sites] .tag-face b {font-size:17px}
+[data-in-world=flow] .site-lead {height:5px;top:-2px;background:repeating-linear-gradient(90deg,transparent 0 9px,#14242a88 9px 11px),var(--tint)}
+[data-in-world=flow] [data-system] {cursor:crosshair}
+@media(max-width:700px) {
+  [data-in-world=sites] .tag-face b {font-size:15px}
+}
+@media(max-width:700px){
+  #system-panel .readings {font-size:12px;letter-spacing:-.02em}
+}
+/* Each pin and its equipment share one button. Only the icon peeks out
+   of the hit area, so the native readouts and moving cables stay visible. */
+[data-in-world=wired] [data-system] {
+  background:none;box-shadow:none;border:0;touch-action:none;overflow:visible;outline:none;
+}
+[data-in-world=wired] .tag-face b,[data-in-world=wired] [data-system] em,[data-in-world=wired] .site-lead {display:none}
+[data-in-world=wired] [data-system] .tag-face {
+  pointer-events:auto;position:absolute;left:calc(50% + var(--pin-x));top:calc(50% + var(--pin-y));
+  translate:-50% -50%;width:var(--pin-size);height:var(--pin-size);min-width:0;padding:0;
+  border-radius:50%;color:var(--floor);background:var(--tint);border:2px solid var(--floor);
+  box-shadow:inset 0 1.5px #ffffff80,0 1px 0 #fff9,0 2px 4px #1117;
+  outline:none;
+}
+[data-in-world=wired] .tag-face svg {width:68%;height:68%;position:relative;z-index:1;pointer-events:none}
+[data-in-world=wired] .tag-face::after {
+  width:9px;height:9px;box-sizing:border-box;left:50%;top:50%;bottom:auto;
+  transform:translate(-50%,-50%) rotate(var(--pin-turn)) translateY(calc(var(--pin-size)/2 - 2px)) rotate(45deg);
+  background:var(--tint);border:solid var(--floor);border-width:0 2px 2px 0;border-radius:0 0 2px 0;
+}
+[data-in-world=wired] .pin-centered .tag-face::after {display:none}
+[data-in-world=wired] .tag-face::before {
+  content:"";position:absolute;inset:-5px;border-radius:50%;pointer-events:none;
+  background:conic-gradient(white calc(var(--charge) * 1turn),transparent 0);
+  mask:radial-gradient(closest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));
+}
+[data-in-world=wired] [data-system]:is(:focus-visible,[aria-expanded=true]) .tag-face,
+[data-buy=shop] [data-system].linked .tag-face {
+  outline:2px solid var(--paper);box-shadow:0 0 0 3px var(--floor);
+}
+@media(hover:hover) {
+  [data-in-world=wired] [data-system]:hover .tag-face {scale:1.09;filter:brightness(1.12)}
+}
+[data-in-world=wired] [data-system]:active .tag-face {scale:.92}
+@media (hover:none) {
+  [data-in-world=wired] [data-system]:hover:not(:active) .tag-face {scale:1}
+}
+@media(max-width:440px) {
+  #system-tests button {padding-inline:4px}
+  #system-tests button:last-of-type {padding-inline:3px}
+  #system-tests label {min-width:30px}
+}
+@media(max-width:360px) {
+  #system-tests button {font-size:13px;padding-inline:3px}
+}
+@media(min-width:1280px) and (max-width:1380px) {
+  #system-tests button {padding-inline:9px}
+}
+
+@media(max-width:363px) {
+  html[data-in-world=wired] #viewport #infra .machine {height:86px}
+  html[data-in-world=wired] #system-panel {padding:1px 6px}
+  html[data-in-world=wired] #system-panel header {font-size:16px;gap:4px}
+  html[data-in-world=wired] #system-panel header span {font-size:11px}
+  html[data-in-world=wired] #system-panel .readings {font-size:11px;line-height:1.15}
+  html[data-in-world=wired] #viewport #infra .machine-keys,html[data-in-world=wired] #viewport #infra .auto {bottom:4px}
+}

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage events · Datacenter Clicker</title>
+<style>
+  @font-face { font-family: Display; src: url(../vendor/fonts/big-shoulders.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: Text; src: url(../vendor/fonts/instrument-sans.woff2) format("woff2"); font-weight: 400 700; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto 1fr; background: #15171a; color: #fbfaf4; font: 600 13px Text, sans-serif; }
+  header { display: grid; grid-template-columns: 190px minmax(0,1fr) auto; align-items: center; gap: 16px; padding: 8px 18px; }
+  small { color: #ffd54a; letter-spacing: .12em; text-transform: uppercase; font-size: 10px; font-weight: 700; }
+  strong { display: block; margin-top: 2px; font: 800 23px/1.1 Display, sans-serif; }
+  nav { display: flex; overflow: auto; scrollbar-width: thin; scrollbar-color: #454951 transparent; }
+  a { color: #dadbd9; text-decoration: none; display: grid; gap: 4px; flex: 1 0 58px; justify-items: center; align-items: center; padding: 6px 5px; white-space: nowrap; border-radius: 5px; font-size: 11px; }
+  a svg { width: 29px; height: 29px; }
+  a:hover, button:hover { background: #34383d; color: white; }
+  a[aria-current] { color: #15171a; background: #ffd54a; font-weight: 700; }
+  button { color: inherit; background: #23262a; border: 1px solid #484d53; border-radius: 5px; padding: 9px 13px; display: flex; align-items: center; gap: 7px; font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  iframe { width: 100%; height: 100%; min-height: 0; border: 0; background: #e3ecee; }
+  @media (max-width: 1020px) {
+    header { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 6px 10px; }
+    nav { grid-row: 2; grid-column: 1 / -1; }
+    a { padding: 4px; }
+    a svg { width: 23px; height: 23px; }
+    strong { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div aria-live="polite"><small id="counter"></small><strong id="visitor"></strong></div>
+  <nav aria-label="Preview a stage event"></nav>
+  <button id="replay" type="button">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M2 2v5h5M2 7a6 6 0 1 1 1 5"/>
+    </svg>
+    Replay
+  </button>
+</header>
+<iframe title="Datacenter Clicker event preview"></iframe>
+<script src="../js/data.js"></script>
+<script>
+  const nav = document.querySelector("nav");
+  const game = document.querySelector("iframe");
+  STAGES.forEach((stage, i) => {
+    const link = document.createElement("a");
+    link.href = "#" + i;
+    link.title = SURGES[i].name;
+    link.innerHTML = '<svg aria-hidden="true"><use href="../assets/stage-route.svg#stage-' + i + '"></use></svg>';
+    link.append((stage.routeName || stage.name).replace(/^(Your|The) /, ""));
+    nav.append(link);
+  });
+  function keepCurrentInView() {
+    nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  function preview() {
+    const id = Number(location.hash.slice(1));
+    const i = location.hash && Number.isInteger(id) && STAGES[id] ? id : 3;
+    nav.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    nav.children[i].setAttribute("aria-current", "page");
+    keepCurrentInView();
+    document.getElementById("counter").textContent = "Stage events · " + (i + 1) + " / " + STAGES.length;
+    document.getElementById("visitor").textContent = SURGES[i].name;
+    game.contentWindow.location.replace("../?stage=" + i + "&fill=.35&event");
+  }
+  document.getElementById("replay").onclick = preview;
+  window.addEventListener("hashchange", preview);
+  new ResizeObserver(keepCurrentInView).observe(nav);
+  preview();
+</script>
+</body>
+</html>

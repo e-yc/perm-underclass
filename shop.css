@@ -1,0 +1,302 @@
+/* Each amount is a purchase, with its own price and affordability. */
+#chipShop {
+  grid-template-columns:minmax(0,1fr);padding:6px;gap:5px;container:printer / inline-size;
+  font:550 12px/1.2 var(--text);font-variant-numeric:tabular-nums;
+}
+#chipShop:has(.cp-offer) {display:contents}
+.chip-details {display:flex;justify-content:space-between;gap:4px;padding:0 4px;color:var(--ink-2)}
+#chipGain {color:var(--cash-ink);font-weight:680}
+#chipAmounts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.25fr);gap:4px}
+#chipAmounts button {
+  position:relative;overflow:hidden;display:grid;place-content:center;gap:2px;
+  height:44px;text-align:center;white-space:nowrap;border-radius:4px;
+  background:var(--cash);color:#122219;font:680 14px/1 var(--display);
+}
+#chipAmounts strong {font:800 18px/1 var(--display)}
+#chipAmounts .long strong,#chipMax strong {font-size:16px}
+#chipAmounts #chipMax.long strong {font-size:14px;letter-spacing:-.2px;word-spacing:-1px}
+#chipAmounts button:focus-visible {outline:2px solid var(--ink);outline-offset:-2px}
+#chipAmounts .poor {background:var(--paper-2);color:var(--ink-2)}
+#chipAmounts .poor::after {content:"";position:absolute;bottom:0;left:0;height:3px;width:calc(var(--p, 0) * 100%);background:var(--cash-ink)}
+#chipAmounts button:disabled {background:#eeede7;color:#82837e}
+.utility-buy.poor {background:var(--paper)}
+@media (hover:hover) {
+  #chipAmounts button:enabled:not(.poor):hover {background:#51e597;box-shadow:inset 0 0 0 1.5px var(--cash-ink)}
+}
+#chipAmounts button:enabled:not(.poor):active {background:#2db872}
+@container printer (max-width:275px) {
+  #chipAmounts {gap:3px}
+  #chipAmounts button {font-size:13px}
+  #chipAmounts .long strong,#chipMax strong {font-size:15px}
+  #chipAmounts #chipMax.long strong {font-size:13px}
+}
+.speed-heading,.speed-bar {display:flex;gap:6px;align-items:center;white-space:nowrap}
+.speed-heading {padding:0 5px}
+.speed-heading svg {flex:none;background:#1c252c;border-radius:4px}
+.speed-heading strong {font:760 18px/1.06 var(--display)}
+.speed-heading > span {margin-left:auto;color:var(--ink-2)}
+.speed-bar {
+  background:var(--cash);color:#122219;border-radius:4px;justify-content:space-between;padding:5px 8px;
+}
+.speed-bar strong {font:760 16px/1.06 var(--display)}
+.utility-buy.poor .speed-bar {background:var(--paper-2);color:var(--ink-2)}
+.utility-buy.poor .speed-heading svg {filter:saturate(.45)}
+@media (prefers-reduced-motion:no-preference) {
+  .utility-buy.ping .speed-bar {animation:ping .6s ease-out}
+  #chipAmounts button.no {animation:nudge .4s ease}
+  :is(#chipShop:has(.installed),.utility-buy.installed) .speed-heading svg {animation:machine-hop .35s ease-out}
+  :is(#chipShop:has(.installed),.utility-buy.installed) .speed-heading > span {animation:statink-sky .9s ease-out}
+}
+#utilityBuys {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:none;pointer-events:auto}
+.utility-buy {
+  grid-template-columns:minmax(0,1fr);gap:4px;padding:5px;
+  font:600 12px/1.2 var(--text);font-variant-numeric:tabular-nums;container:utility / inline-size;
+}
+.utility-buy .speed-heading {gap:5px;padding:0 2px;font-size:11px}
+.utility-buy .speed-heading strong {font-size:16px}
+.utility-effect,.utility-example {display:flex;align-items:baseline;justify-content:space-between;gap:3px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.utility-effect {font-stretch:86%;padding-inline:2px;min-height:14.4px}
+.utility-change {font:760 14px/1 var(--display)}
+#electricityChange,.utility-example.electricity strong {color:#945000}
+#waterChange,.utility-example.water strong {color:#0c6488}
+#waterBuy .speed-heading {gap:4px}
+#waterLevel {font-stretch:80%}
+@container utility (max-width:136px) {
+  .utility-buy .speed-heading strong {font-size:15px}
+}
+@container utility (max-width:156px) {
+  .utility-effect {font-stretch:82%;gap:2px;padding-inline:1px}
+  .utility-change {word-spacing:-1.5px}
+  .utility-effect:has(.long) {font-size:11px;font-stretch:79%}
+  .utility-change.long {font-size:13px;letter-spacing:-.1px}
+}
+.utility-example {font-weight:550}
+.utility-example:first-of-type {margin-top:7px;padding-top:6px;border-top:1px solid var(--paper-2)}
+.utility-example > span {font:680 16px/1.25 var(--display)}
+.utility-example strong {font-weight:820}
+.utility-buy .speed-bar {gap:2px;padding:5px;font-stretch:86%}
+.utility-buy .speed-bar strong {font-size:15px}
+@container utility (max-width:130px) {
+  .utility-buy .speed-bar {padding-inline:3px;font-size:11px}
+  .utility-buy .speed-bar strong {font-size:14px}
+}
+html.carrying :is(#chipShop,#utilityBuys) {visibility:hidden}
+html[data-buy=chips][data-layout=classic]:not(.phone) .score {width:min(456px,100% - 28px);align-self:center}
+/* Fade into the actual room or sky, and leave the last purchase fully visible. */
+.scroll-fade {
+  mask-image:linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+}
+html[data-buy=chips][data-layout=classic]:not(.phone) #viewport.viewport {height:min(72svh,100svh - 395px);min-height:280px}
+html[data-buy=chips][data-layout=classic].quiet:not(.phone) #viewport.viewport {height:min(76svh,100svh - 145px);min-height:310px}
+
+@media (max-height:610px) {
+  html[data-buy=chips][data-layout=classic]:not(.phone) main {gap:8px}
+}
+
+/* Previous shop and boost displays for the systems comparison. */
+/* Machine earnings are part of the rate above them. The rows double as
+   free tap targets and keep their places when the boost runs out. */
+#boostIncome {
+  --dot:23px;
+  width:224px;
+  margin-top:7px;
+  color:var(--fg);
+  pointer-events:auto;
+}
+#boostIncome button {
+  position:relative;display:grid;grid-template-columns:var(--dot) 1fr auto;
+  align-items:center;column-gap:8px;width:100%;height:33px;
+  color:inherit;font:620 14px/1 var(--text);border-radius:5px;
+}
+#boostIncome svg {
+  width:var(--dot);height:var(--dot);padding:4px;
+  border-radius:50%;background:var(--tint);fill:var(--floor);
+}
+#boostIncome strong {
+  color:var(--fg-2);font:730 18px/1 var(--display);
+  font-variant-numeric:tabular-nums;
+}
+#boostIncome button::before,#boostIncome button::after {
+  content:"";position:absolute;bottom:1px;left:calc(var(--dot) + 8px);right:0;
+  height:3px;background:currentColor;opacity:.13;border-radius:3px;
+}
+#boostIncome button::after {
+  background:var(--tint);opacity:1;transform:scaleX(var(--charge,0));transform-origin:left;
+}
+html:not(.globe)[data-layout=stage] #boostIncome button::after {filter:brightness(.82)}
+#boostIncome .charged strong {color:inherit}
+#boostIncome button:is(:focus-visible,.linked) svg {box-shadow:0 0 0 2px currentColor}
+#boostIncome button:active svg {scale:.9}
+@media(hover:hover) {
+  #boostIncome button:hover svg {box-shadow:0 0 0 2px currentColor}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #boostIncome button::after {transition:transform .1s linear}
+}
+html.carrying #boostIncome {visibility:hidden}
+:where(html[data-layout=classic]) #boostIncome {flex:0 0 100%;margin-top:4px}
+@media(min-height:701px) and (max-height:760px) {
+  html[data-layout=stage] #boostIncome {--dot:21px;margin-top:5px}
+  html[data-layout=stage] #boostIncome button {height:29px}
+}
+@media(max-height:700px) {
+  #boostIncome {--dot:19px;margin-top:3px}
+  #boostIncome button {height:26px;font-size:13px}
+  #boostIncome strong {font-size:16px}
+  #boostIncome button::after,#boostIncome button::before {height:2px;bottom:0}
+  #boostIncome svg {padding:3px}
+  html[data-buy=shop][data-layout=stage] .big {font-size:48px}
+  html[data-buy=shop][data-layout=stage] .stat b {font-size:19px}
+  html[data-buy=shop][data-layout=stage] .stat {font-size:12px}
+}
+/* Keep the purchase key directly after the live rates, even while the
+   overclock notice appears or the installed collection grows. */
+html[data-buy=shop] .score #infra {
+  --ink:var(--floor);
+  order:0;pointer-events:auto;text-shadow:none;box-shadow:none;
+}
+html[data-buy=shop][data-layout=stage] .score #infra {
+  position:relative;inset:auto;width:300px;margin-top:14px;
+}
+html[data-buy=shop] .buy-hand,html[data-buy=shop] .buy-heading svg {display:none}
+html[data-buy=shop][data-layout=stage] #statSec {position:relative}
+#statSec .machine-gain {
+  left:calc(100% + 10px);top:2px;padding:4px 7px;font-size:16px;
+  background:#65f3ab;box-shadow:none;text-shadow:none;animation:income-gain 1.25s ease-out forwards;
+}
+@keyframes income-gain {
+  from {opacity:0;translate:-4px 0}
+  14%,70% {opacity:1;translate:0 0}
+  to {opacity:0;translate:0 -8px}
+}
+html[data-buy=shop][data-layout=classic] .score {
+  width:min(456px,100% - 28px);align-self:center;
+}
+html[data-buy=shop][data-layout=classic] .score #infra {
+  flex:0 0 100%;margin:4px 0 0;padding:4px 0;
+}
+
+/* A permanent purchase, followed by the temporary boost it unlocks. */
+html[data-buy=shop] #infra {
+  display:block;height:auto;background:none;color:var(--fg);
+  --paper-ink:var(--floor);
+  --paper-muted:#505860;
+  --edge:inset 0 0 0 1px #15171a29;
+  --gap:6px;
+}
+html[data-buy=shop] #infra .machine {width:100%;container-type:normal}
+html[data-buy=shop] #rowGpu .buy-heading {
+  display:flex;align-items:baseline;justify-content:space-between;
+  margin:0 0 7px;line-height:1;
+}
+html[data-buy=shop] .buy-heading strong {font:800 22px/1 var(--display);color:var(--fg)}
+html[data-buy=shop] #buyCount {margin:0;font:600 13px var(--text)}
+html[data-buy=shop] #infra .machine-keys {position:static;height:auto;gap:var(--gap)}
+html[data-buy=shop] #infra .key {
+  --action:var(--paper);
+  color:var(--paper-ink);background:var(--action);border-radius:var(--control-radius);
+  font:750 18px/1.1 var(--display);box-shadow:var(--edge);padding:7px 10px;
+}
+html[data-buy=shop] #infra .key:disabled {background:var(--paper-2);color:var(--paper-muted)}
+html[data-buy=shop] #infra .key:enabled:hover {background:var(--choice-hover)}
+html[data-buy=shop] #infra .key:enabled:active {background:var(--choice-on)}
+html[data-buy=shop] #infra .key:focus-visible {outline:3px solid var(--focus);outline-offset:-3px}
+html[data-buy=shop] #infra .key::after {display:none}
+html[data-buy=shop] #infra #gpuA {
+  display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;
+  text-align:left;align-items:center;gap:2px 6px;min-height:56px;
+  font-size:20px;container:quote / inline-size;
+}
+html[data-buy=shop] #gpuA .k-do {grid-area:1/1;font-size:clamp(16px,9.8cqi,21px)}
+html[data-buy=shop] #gpuA small {
+  grid-area:2/1;font:600 clamp(11px,6.2cqi,13px)/1.2 var(--text);
+  color:var(--paper-muted);font-stretch:86%;pointer-events:none;
+}
+html[data-buy=shop] #infra #gpuA .k-cost {
+  grid-area:1/2/3/3;justify-self:end;font:780 clamp(16px,9.8cqi,20px)/1 var(--display);
+  background:var(--cash);padding:7px 8px;border-radius:5px;
+}
+html[data-buy=shop] #infra #gpuA:disabled .k-cost {background:none;padding:0;font-size:17px}
+html[data-buy=shop] #gpuA:not(:has(small:not([hidden]))) .k-do {grid-row:1 / 3}
+html[data-buy=shop] #infra #gpuMax {
+  flex:0 0 70px;--action:var(--paper);color:var(--ink);gap:3px;font-size:17px;
+}
+html[data-buy=shop] #gpuMax .k-cost {font:700 15px/1 var(--display);color:var(--paper-muted)}
+html[data-buy=shop] #infra.no-chips :is(#rowPower,#rowWater) {display:none}
+html[data-buy=shop] #rowPower {margin-top:var(--gap)}
+html[data-buy=shop] #infra #powerA {
+  flex-direction:row;justify-content:space-between;min-height:40px;
+  font-size:17px;gap:6px;
+}
+html[data-buy=shop] #powerA .k-cost {
+  padding:4px 7px;border-radius:4px;font:650 12px var(--text);
+  color:#174d70;background:#cceaff;
+}
+html[data-buy=shop] #rowPower.short #powerA .k-cost {background:var(--cash);color:var(--ink)}
+html[data-buy=shop] #infra #powerA:disabled .k-cost {background:none;color:inherit}
+html[data-buy=shop] #infra.boosted #powerA {background:#ffdf9f;color:var(--ink)}
+html[data-buy=shop] #infra.boosted #powerA .k-cost {color:inherit}
+html[data-buy=shop] #rowWater {display:flex;align-items:center;gap:10px;min-height:36px}
+html[data-buy=shop] #rowWater .buy-heading {
+  display:flex;align-items:center;gap:5px;flex:1;
+  color:var(--fg);font:600 13px/1 var(--text);
+}
+html[data-buy=shop] #rowWater .shop-water {display:block}
+html[data-buy=shop] .gauge {
+  flex:1;height:6px;overflow:hidden;background:#83909b50;border-radius:3px;margin-left:4px;
+}
+#shopWaterBar {display:block;height:100%;background:#349edd;border-radius:inherit}
+html[data-buy=shop] #rowWater.full .machine-keys {display:none}
+html[data-buy=shop] #infra #waterRefill {flex-direction:row;min-height:32px;gap:8px;padding:5px 9px;font-size:15px}
+html[data-buy=shop] #waterRefill .k-cost {font:750 15px/1 var(--display)}
+html[data-buy=shop] #shopSettings:has(.auto:not(.hidden)) {
+  display:flex;align-items:center;gap:13px;min-height:30px;flex-wrap:wrap;
+}
+html[data-buy=shop] #shopSettings .auto {
+  position:static;flex-direction:row;width:auto;height:30px;gap:0;margin:0;
+  color:var(--fg);background:none;font:600 13px/1 var(--text);
+}
+html[data-buy=shop] #shopSettings .auto span {display:inline}
+html[data-buy=shop] #shopSettings input {
+  appearance:auto;margin-right:5px;accent-color:var(--cash-ink);width:15px;height:15px;
+}
+html[data-buy=shop][data-layout=classic] #viewport.viewport {height:min(70svh,100svh - 401px);min-height:278px}
+html[data-buy=shop][data-layout=classic] #infra.no-chips {padding-bottom:0}
+html[data-buy=shop][data-layout=classic]:has(#infra.no-chips) #viewport.viewport {height:min(70svh,100svh - 320px)}
+html[data-buy=shop][data-layout=classic]:has(#infra.hidden) #viewport.viewport {height:min(76svh,100svh - 145px);min-height:350px}
+@media(max-height:610px) {
+  html[data-buy=shop][data-layout=classic] .score {margin-top:-8px}
+}
+@media(max-height:680px) {
+  html[data-buy=shop][data-layout=stage] .score #infra {margin-top:9px}
+  html[data-buy=shop] #infra {--gap:4px}
+  html[data-buy=shop] #infra #gpuA {min-height:49px;padding-block:5px}
+  html[data-buy=shop] #infra #powerA {min-height:35px;padding-block:5px}
+  html[data-buy=shop] #rowWater {min-height:32px}
+  html[data-buy=shop] #rowGpu .buy-heading {margin-bottom:4px}
+  html[data-buy=shop] #rowGpu .buy-heading strong {font-size:20px}
+  html[data-buy=shop][data-layout=classic] .score #infra {margin-top:0}
+  html[data-buy=shop][data-layout=classic] #viewport.viewport {height:min(70svh,100svh - 348px)}
+}
+/* On short screens put the boosts in one row to leave room for the printers. */
+@media(max-height:640px) {
+  html[data-buy=shop][data-layout=classic] .score {row-gap:2px}
+  html[data-buy=shop][data-layout=classic] .big {font-size:36px}
+  html[data-buy=shop][data-layout=classic] .stat b {font-size:17px}
+  html[data-buy=shop][data-layout=classic] .score #infra {padding-top:1px}
+  html[data-buy=shop][data-layout=classic] #viewport.viewport {height:min(70svh,100svh - 292px)}
+  #boostIncome {
+    width:300px;display:grid;grid-template-columns:repeat(3,1fr);column-gap:10px;
+    --dot:17px;margin-top:0;
+  }
+  #boostIncome button {
+    height:44px;grid-template-columns:auto auto;grid-template-rows:18px 19px;
+    gap:0 4px;justify-content:center;font-size:12px;
+  }
+  #boostIncome strong {grid-column:1/-1;justify-self:center;font-size:15px}
+  #boostIncome button::before,
+  #boostIncome button::after {left:0}
+}
+
+#utilityBuys .utility-buy[hidden] {display:none}
+#utilityBuys:has([hidden].utility-buy) {grid-template-columns:1fr}

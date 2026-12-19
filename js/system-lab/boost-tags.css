@@ -1,0 +1,49 @@
+/* Read the extra income at its source. The whole layer passes clicks
+   through, including the small leader between a price and its pin. */
+.boost-tag {
+  position:absolute; left:0; top:0; z-index:1; pointer-events:none;
+  font:800 19px/1 var(--display); text-align:center; white-space:nowrap;
+  color:var(--paper); isolation:isolate;
+}
+.boost-tag::before,.boost-tag::after {
+  content:""; position:absolute; z-index:-1;
+}
+.boost-tag::before {
+  height:3px; left:50%; top:calc(50% - 1px); width:calc(var(--link) - 13px);
+  transform-origin:0 50%; transform:rotate(var(--angle));
+  background:var(--tint); box-shadow:0 0 0 1.5px var(--floor);
+}
+.boost-tag::after {
+  inset:0; background:var(--floor); border-radius:6px;
+  box-shadow:0 2px 7px #0b0e1840,0 0 0 1px #ffffff42;
+}
+.boost-tag span {
+  color:var(--tint); display:flex; gap:3px; align-items:center; justify-content:center;
+  font:650 11px/1.2 var(--text); padding-top:4px;
+}
+.boost-tag svg {height:12px; width:12px; fill:currentColor}
+.boost-tag strong {display:block; margin-top:3px; font-weight:800}
+.boost-tag i {
+  position:absolute; inset:auto 6px 4px; background:#ffffff2e;
+  overflow:hidden; height:3px; border-radius:3px;
+}
+.boost-tag i::before {
+  content:""; display:block; height:100%; background:var(--tint);
+  transform:scaleX(var(--left)); transform-origin:left;
+}
+.boost-tag.idle strong {font:700 14px/1.45 var(--text)}
+.boost-tag.idle i {display:none}
+@media(max-width:700px) {
+  .boost-tag {font-size:17px}
+  .boost-tag span {font-size:10.5px}
+  .boost-tag.idle strong {font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .boost-tag i::before {transition:transform 100ms linear}
+  .boost-tag:not(.idle) strong {animation:boost-number .15s ease-out}
+}
+@keyframes boost-number {from {color:var(--tint);translate:0 1px}}
+
+/* Tiny portrait viewports use a temporary row in the territory heading. */
+#viewport:has(#world-systems.boost-row:not([hidden])) :is(.vp-top,#pocketMoney) {opacity:0}
+.boost-row .boost-tag::before {display:none}

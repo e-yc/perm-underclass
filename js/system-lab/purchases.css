@@ -1,0 +1,131 @@
+/* The chip key is the primary action. The wire and tank use the same
+   symbols and colours as their in-world boost targets. */
+.buy-heading, #shopSettings, .auto span, .shop-water {display:none}
+html:not([data-in-world]) #rowPower {order:-1}
+html[data-buy=dock] .buy-heading {margin:0}
+
+html[data-buy=dock] #infra {
+  display:grid;
+  align-items:center;
+  gap:10px 8px;
+  height:auto;
+  padding:12px;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  background:var(--floor);
+  border-radius:8px;
+  --buy-height:52px;
+  --utility-height:44px;
+}
+html[data-buy=dock] #infra .machine {
+  display:flex;position:relative;inset:auto;align-items:center;
+  width:auto;height:auto;min-width:0;gap:6px;
+  border:0;border-radius:0;box-shadow:none;background:transparent;
+}
+html[data-buy=dock] #infra #rowGpu {grid-column:1/-1;grid-row:1;flex-wrap:wrap;gap:9px 6px}
+html[data-buy=dock] #infra .buy-heading {
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  color:var(--light);font:750 14px/1 var(--display);
+}
+html[data-buy=dock] #infra .buy-heading svg {width:20px;height:20px;fill:currentColor}
+html[data-buy=dock] #rowGpu .buy-heading {justify-content:start;gap:8px;flex:1;min-width:0}
+html[data-buy=dock] .buy-heading strong {font:800 24px/1.15 var(--display);color:var(--paper)}
+html[data-buy=dock] .buy-hand {
+  display:block;flex:none;width:21px;height:28px;
+  background:var(--hand) center/contain no-repeat;image-rendering:pixelated;
+  filter:drop-shadow(-3px 0 #36d483);
+}
+html[data-buy=dock] #buyCount {font-size:17px;margin-left:auto}
+html[data-buy=dock] #infra .machine-keys {
+  position:static;flex:1;gap:6px;
+  height:var(--utility-height);min-width:0;
+}
+html[data-buy=dock] #infra .auto {position:static;flex:none;height:var(--utility-height);margin:0;background:var(--key)}
+html[data-buy=dock] #infra .key {
+  gap:3px;border-radius:var(--control-radius);font-size:17px;
+  --action:var(--key);color:var(--light);
+}
+html[data-buy=dock] #infra .key:disabled {background:#25282d;color:#b8bfc4}
+html[data-buy=dock] #infra .key:focus-visible {outline-offset:1px}
+html[data-buy=dock] #infra .k-cost {font-size:14px}
+html[data-buy=dock] #infra #gpuMax {flex:0 0 56px;--action:var(--key);font-size:18px}
+html[data-buy=dock] #infra #rowGpu .machine-keys {height:var(--buy-height);flex-basis:100%}
+html[data-buy=dock] #infra #autoGpuWrap {height:28px}
+html[data-buy=dock] #infra #rowGpu:has(.auto:not(.hidden)) .buy-heading strong {font-size:clamp(18px,7cqi,24px)}
+html[data-buy=dock] #infra #rowGpu:has(.auto:not(.hidden)) #buyCount {font-size:clamp(14px,5.25cqi,17px)}
+html[data-buy=dock] #infra #gpuA {
+  --action:var(--cash);
+  color:var(--ink);
+  display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr auto;container:purchase / inline-size;
+  justify-items:start;align-items:center;
+  gap:2px 5px;padding:6px 10px 9px;
+  box-shadow:inset 0 -3px #0003,inset 0 1px #fff5;
+  font-size:21px;
+}
+html[data-buy=dock] #infra #gpuA:enabled:active {translate:0 2px;box-shadow:none}
+html[data-buy=dock] #infra #gpuA:disabled {background:var(--key);color:#dadfdf;box-shadow:none}
+html[data-buy=dock] #gpuA .k-do {grid-area:1/1;font-size:clamp(16px,9.8cqi,21px)}
+html[data-buy=dock] #infra #gpuA .k-cost {grid-area:1/2/3/3;justify-self:end;font:820 clamp(17px,10.5cqi,23px)/1 var(--display)}
+html[data-buy=dock] #gpuA small {
+  grid-area:2/1;font:700 13px/1 var(--text);
+  font-stretch:88%;pointer-events:none;
+}
+html[data-buy=dock] #infra #gpuA:not(:has(small:not([hidden]))) .k-cost {font-size:17px}
+html[data-buy=dock] #infra .machine:not(#rowGpu) {
+  background:var(--key);border-radius:6px;gap:0;
+}
+html[data-buy=dock] #infra .machine:not(#rowGpu) .buy-heading {
+  flex:none;width:40px;flex-direction:column;gap:1px;
+  position:absolute;left:3px;pointer-events:none;z-index:1;
+}
+html[data-buy=dock] #infra .machine:not(#rowGpu) .key {padding-left:39px}
+html[data-buy=dock] #infra .machine:not(#rowGpu) .auto {
+  order:2;width:29px;background:var(--floor-2);
+}
+html[data-buy=dock] #infra .machine:has(.auto:not(.hidden)):not(#rowGpu) .buy-heading {width:30px;left:0;font-size:12px}
+html[data-buy=dock] #infra .machine:has(.auto:not(.hidden)):not(#rowGpu) .key {padding-left:30px;font-size:15px}
+html[data-buy=dock] #infra .machine:has(.auto:not(.hidden)):not(#rowGpu) .k-cost {font-size:12px}
+html[data-buy=dock] #infra.boosted #powerA {background:#473720}
+html[data-buy=dock] #infra .machine:not(#rowGpu) .k-cost {color:var(--chalk)}
+
+html[data-buy=dock][data-layout=stage] #infra {
+  grid-template-columns:minmax(460px,560px) repeat(2,minmax(166px,200px));
+  justify-content:center;gap:16px;
+  padding:12px 16px;border-top:1px solid #383b3e;border-radius:0;
+  --utility-height:var(--buy-height);
+}
+html[data-buy=dock][data-layout=stage] #infra #rowGpu {grid-column:1;flex-wrap:nowrap;gap:12px}
+html[data-buy=dock][data-layout=stage] #infra #rowGpu .machine-keys {flex:1}
+html[data-buy=dock][data-layout=stage] #infra #autoGpuWrap {height:var(--buy-height);order:2}
+html[data-buy=dock][data-layout=stage] #rowGpu .buy-heading {
+  flex:none;
+  display:grid;grid-template-columns:auto 1fr;gap:3px 11px;width:auto;
+}
+html[data-buy=dock][data-layout=stage] html[data-buy=dock] .buy-hand {grid-row:span 2;width:30px;height:40px}
+html[data-buy=dock][data-layout=stage] #buyCount {margin:0}
+html[data-buy=dock][data-layout=stage] #infra #gpuMax {flex-basis:76px}
+html[data-buy=dock][data-layout=stage] #infra .machine:not(#rowGpu) .buy-heading {width:50px;font-size:16px}
+html[data-buy=dock][data-layout=stage] #infra .machine:not(#rowGpu) .key {padding-left:46px;font-size:19px}
+html[data-buy=dock][data-layout=stage] #infra .machine:not(#rowGpu) .k-cost {font-size:15px}
+
+html[data-buy=dock][data-layout=classic] #infra {
+  border-radius:0;margin:-14px 0 0;
+  padding:9px max(10px,50% - 228px);
+  gap:8px;
+}
+html[data-buy=dock][data-layout=classic] #infra {
+  position:fixed;bottom:0;left:0;right:0;
+  padding-bottom:calc(10px + env(safe-area-inset-bottom));border-top:1px solid #3a4046;
+}
+html[data-buy=dock][data-layout=classic] main {padding-bottom:calc(188px + env(safe-area-inset-bottom))}
+html[data-buy=dock][data-layout=classic] #viewport.viewport {height:min(72svh,100svh - 260px - env(safe-area-inset-bottom));min-height:350px}
+@media(max-width:360px) {
+  html[data-buy=dock] #infra #gpuA {padding-inline:8px}
+  html[data-buy=dock] #infra #gpuMax {flex-basis:50px}
+}
+@media(max-height:605px) {
+  html[data-buy=dock][data-layout=classic] #viewport.viewport {min-height:300px;height:calc(100svh - 212px)}
+}
+@media(max-height:510px) {
+  html[data-buy=dock][data-layout=classic] #infra {position:relative}
+  html[data-buy=dock][data-layout=classic] main {padding-bottom:24px}
+}

@@ -1,0 +1,81 @@
+// Instant fallback while the Blender props or their flight frames load.
+// One pixel here is one world unit in the buyer's hand.
+export function makeCashArt(sprite) {
+  const paper = {
+    O: "#0d352c", D: "#116044", G: "#279a59", L: "#71db79",
+    M: "#bbf58a", W: "#f1ffd2", Y: "#ffc246", B: "#aa571d",
+  };
+  const bill = sprite([
+    "OOOOOOOOOOOOOOOOOO",
+    "OWMMMMMMMMMMMMMMMO",
+    "OMDGGGGDDDDGGGGDMO",
+    "OMGLGGDDMMDDGGLGMO",
+    "OMGLGDDWWMMDDGLGMO",
+    "OMGGGDGMMMGDDGGGMO",
+    "OMGLGDDGMGDDDGLGMO",
+    "OMGLGGDMMMMDGGLGMO",
+    "OMDGGGGDDDDGGGGDMO",
+    "OLMMMMMMMMMMMMMMLO",
+    "OOOOOOOOOOOOOOOOOO",
+  ], paper);
+  const stack = sprite([
+    "    OOOOOOOOOOOOOOOOOO",
+    "   OWWMMMMMWWWMMMMMMGO",
+    "  OWGGGGGDWWWYGGGGGDGO",
+    " OMGLDDLGDWWYYGLDDGMGO",
+    "OMGGGGGGDWWYYGGGGGMODO",
+    "OWMMMMMMWYYYMMMMMOOGGO",
+    "ODDDDDDDYYYYDDDDDODGDO",
+    "OMLLLLLLYYYYLLLLLOGMGO",
+    "OGGGGGGGBYYBGGGGGODGDO",
+    "OMLLLLLLYYYYLLLLLOGMGO",
+    "OGGGGGGGBYYBGGGGGODGDO",
+    "OMLLLLLLYYYYLLLLLOGDO",
+    "OGGGGGGGBYYBGGGGGODO",
+    "ODDDDDDDBBBBDDDDDOO",
+    "OOOOOOOOOOOOOOOOOO",
+  ], paper);
+  const bag = sprite([
+    "      OOO  OOO",
+    "    OOWWYOOYYYOO",
+    "    OYWYYLYYLBO",
+    "     OYLYYLLBO",
+    "      OYLLLBO",
+    "     ORRRRRRRO",
+    "     OBBBBBBROO",
+    "    OYWYYLYYBOERO",
+    "   OYWYYYYYYLBOERO",
+    "  OYWYYYYOYYYLBORO",
+    "  OWYYYOOOOOYLBOOO",
+    " OYWYYOOYOYYYYLLBO",
+    " OWYYYOOYOYYYYLLBO",
+    "OYWYYYYOOOOOYYLLBO",
+    "OYYYLYYYYOYOOYYLBO",
+    "OYYLYYYYYOYOOYYLBO",
+    "OLYLYYYOOOOOYYLLBO",
+    "OLLYYYYYYOYYYLLBBO",
+    "OBLLYYYYYYYYLLBBBO",
+    " OBBLLYYYYLLLBBBO",
+    " OBBLLLLLLLBBLBBO",
+    "OBBBBBBBBBBBBBBBBO",
+    " OOOOOOOOOOOOOOOO",
+  ],
+  { O: "#49291e", W: "#fff5c4", Y: "#ffdb87", L: "#efa64e", B: "#b7652c", R: "#bd3d28", E: "#ff6c37" });
+  const gold = sprite([
+    "          OOOOOOOOOOOOOOO",
+    "        OOWWWWWWWWWWWWWWO",
+    "      OOWWWYYYWWYYWWYYYLO",
+    "    OOWWWYYYWWYYWWYYYLLBO",
+    "  OOWWWYYYWWYYWWYYYLLBBBO",
+    " OWWWWWWWWWWWWWWWLLBBBBDO",
+    " OWYYYYYYYYYYYYYWBBBBBDDO",
+    " OYLLWLLLLLLLLLLYBBBDDDDO",
+    "OLLYWWWYLLLLLLLLLBBDDDDO",
+    "OLLLLWLLLLLLLLLLLBDDDDO",
+    "OBBBBYBBBBBBBBBBBBBDDO",
+    "ODDDDDDDDDDDDDDDDDDO",
+    "OOOOOOOOOOOOOOOOOOO",
+  ],
+  { O: "#5e2a0b", W: "#ffffd2", Y: "#fff168", L: "#ffbc18", B: "#eb7906", D: "#ab4606" });
+  return { bill, stack, bag, gold };
+}
